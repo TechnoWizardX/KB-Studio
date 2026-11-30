@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.6] - In development
+## [1.6] - 2026-11-30
 
 ### Added
 
@@ -27,6 +27,30 @@
   case-sensitive, whole-word and regular-expression options, match counters,
   next/previous navigation with wrap-around, replace and replace-all, and
   inline regular-expression errors.
+- Added a single tab bar shared by the SCs and SCg editors: a `.gwf` opens in
+  the graph editor and any other file in the text editor, the same file never
+  opens twice, open tabs and the active document are restored on startup, and
+  the Problems panel hides while a graph tab is active.
+- Added an empty-editor card shown while no tab is open, with New graph, New
+  file and Open folder actions that reuse the existing flows.
+- Added a context menu for editor tabs: Close, Close other, Close all tabs,
+  Copy Path and Add file to conversation, with the path-based actions disabled
+  for untitled documents.
+- Added inline file and folder creation in the project tree: a name field is
+  overlaid under the selected folder instead of a toolbar field at the top of
+  the panel, and the tree header is hidden.
+- Added "Add file to conversation" to the project tree context menu (files
+  only, hidden for folders).
+- Added auto-save to the SCg graph editor: it reuses the text editor's
+  auto-save setting, writes a modified graph after the debounce delay, and
+  never rewrites a graph that was just loaded or has no path yet.
+- Added a reworked AI chat panel: a header with clear history, an empty state,
+  role-tagged message bubbles with adaptive width, an input that grows from 56
+  to 160 px, links that open in the system browser, streaming that follows the
+  output until the user scrolls up, and send/delete/clear actions disabled when
+  they cannot run.
+- Added a visible active state for graph tools and a model placeholder instead
+  of a blank model selector.
 
 ### Changed
 
@@ -45,6 +69,44 @@
   ellipsis; the full path remains available in the tooltip.
 - Consolidated repeated icon-button setup into a shared `IconButton` widget
   used by the toolbar, sidebars, chat and settings.
+- The SCg editor no longer fits a graph into view when its tab becomes active;
+  fitting remains an explicit action.
+- Grouped the graph editor toolbar into file, type, edit, search/history, zoom,
+  arrange and drawing blocks with separators, and moved Save and Export next to
+  New.
+- Rasterised icons at every size the interface uses, drew the window size grip
+  from a theme asset, added state-aware tooltips and accessible names to the
+  sidebar toggles, and fixed the grammar and casing of visible messages, form
+  labels and placeholders.
+- Replaced the CSS border combo arrow with theme chevron icons, widened the
+  splitter handles to 6 px with hover and pressed states, and rounded tab
+  corners.
+- The Problems panel toggle now collapses and restores the panel at its
+  previous height, and the saved visibility is applied on startup.
+- The application version is now defined once in `src/__init__.py`
+  (`__version__ = "1.6.0"`), reported through
+  `QApplication.applicationVersion()` and the window title, and stamped into
+  Windows builds by `KB-Studio.spec`.
+
+### Fixed
+
+- Fixed opening files from the project tree when the wrong editor was active:
+  a `.gwf` selected from a text tab switched the page without loading the
+  graph, and a `.scs` selected from a graph tab did nothing. Explicit file
+  opens now switch to the matching editor first, without the duplicate signal
+  subscriptions that caused the ordering bug.
+- Fixed path resolution for graph tabs in the tab context menu: Copy Path and
+  Add file to conversation only read the text editor's path, so graph tabs
+  copied nothing and attached the project folder.
+- Fixed the model selector rendering a blank row because the default config
+  contains an empty model record; empty models are filtered, "Add a model…" is
+  an explicit entry, and adding a model now activates it and recreates the
+  worker.
+- Fixed the settings dialog drawing checkbox, radio and spin-box marks from
+  data URIs Qt did not render; they now use theme SVG assets, and the option
+  counters are spin boxes that save immediately.
+- Fixed blurry icons on 30 px buttons, an invisible 5 px splitter drag area on
+  a 1 px handle, and panel collapsing during splitter drags.
 
 ### Build and resources
 
@@ -52,6 +114,8 @@
   palettes in packaged builds.
 - Expanded theme-manager tests to cover every discovered theme and the shared
   icon-variant resolution.
+- `KB-Studio.spec` reads `src.__version__` and embeds it as a version resource
+  in Windows executables.
 
 ## [1.5] - 2026-11-01
 

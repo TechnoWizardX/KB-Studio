@@ -7,7 +7,7 @@ in one window.
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/PySide6-6.7%2B-41cd52" alt="PySide6 6.7+">
-  <img src="https://img.shields.io/badge/release-1.5-blue" alt="Release 1.5">
+  <img src="https://img.shields.io/badge/release-1.6-blue" alt="Release 1.6">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
 </p>
 
@@ -19,32 +19,50 @@ in one window.
   An SCg graph produced with the KB-Studio graph editor (PNG export).
 </p>
 
-## What's new in 1.5
+## What's new in 1.6
 
-**The SCg graph editor is new in 1.5.0.** Version 1.4.2 was a text-only SCs
-editor with an AI assistant; 1.5.0 adds a full graph editor next to it:
+**1.6 is the navigation and workspace release.** Version 1.5 introduced the SCg
+graph editor; 1.6 makes a knowledge base quicker to move around in:
 
-- Typed nodes and connectors, buses, contours, canvas notes and node content
-  (text or files).
-- GWF 1.6/2.0 load/save preserving metadata, element order and route points;
-  PNG export, search, zoom and fit-to-view.
-- Copy/cut/paste of selections and linked fragments, undo/redo, connector
-  waypoints and attach points, in-place rename.
-- The canonical SCg visual alphabet and a live dark/light graph theme.
-- Keyboard shortcuts and grouped context menus with hints.
+- A unified quick-search field in the top bar for project files, text inside
+  files, SCg nodes (including node classes), identifiers in the active
+  document and application commands, with `%`, `#`, `@` and `>` prefixes.
+- Find and replace inside SCs and SCg documents (`Ctrl+F` / `Ctrl+H`), with
+  case-sensitive, whole-word and regular-expression modes.
+- One tab bar for both editors, an empty-editor card when nothing is open, and
+  a tab context menu (Close, Close other, Close all tabs, Copy Path, Add file
+  to conversation).
+- A window status bar with the active document, cursor position, save state,
+  syntax problems and graph zoom.
+- The former toolbar merged into the menu bar, five new themes (Nord, Solarized
+  Light, Lavender Graphite, Moccha, Mint Espresso) on a shared stylesheet,
+  inline file and folder creation in the project tree, and auto-save for the
+  graph editor.
+- A reworked AI chat panel: auto-growing input, role-tagged message bubbles,
+  clear history, external links and streaming that follows the output until
+  you scroll up.
 
-The release also rebuilds the workspace around collapsible left/right sidebars
-and a separate toolbar, fixes the SCs editor's self-rearming parse loop, and
-makes GWF export compatible with the ostis-ai `sc-builder` (including `rrel_*`
-role nodes and migration of older relation nodes).
+The release also shares one auto-save rule between the text and graph editors,
+fixes files opened from the project tree landing in the wrong editor, and
+cleans up icons, tooltips and UI copy across the window.
 
 ## Features
 
 ### Workspace
 
-- Project tree with file and directory creation, rename and delete.
-- Tabbed SCs editors, a collapsible left/right sidebar and a light/dark theme
-  that switches live without restarting.
+- Project tree with file and directory creation, rename and delete; new files
+  and folders are named inline under the selected folder.
+- A single tab bar for SCs and SCg documents, an empty-editor card with New
+  graph / New file / Open folder when no tab is open, and a tab context menu
+  (Close, Close other, Close all tabs, Copy Path, Add file to conversation).
+- Quick search over project files, text inside project files, SCg nodes and
+  node classes, symbols of the active document and application commands
+  (`Ctrl+P`, `Ctrl+Shift+F`, `Ctrl+Shift+P`).
+- A status bar with the active document path, editor kind, cursor position,
+  save state, syntax problems and graph zoom, plus short notifications for
+  created, deleted and saved files.
+- Collapsible left, right and bottom panels, a menu bar holding all
+  application actions, and seven themes that switch live without restarting.
 - Settings for the theme, auto-save and AI chat behaviour.
 - Path-traversal protection for every project file operation.
 
@@ -54,6 +72,8 @@ role nodes and migration of older relation nodes).
   (Lark), with the error position marked in the text.
 - Line numbers, bracket auto-completion, zoom (`Ctrl++` / `Ctrl+-`) and
   optional auto-save.
+- Find and replace with match counters, next/previous navigation with
+  wrap-around, replace-all and inline regular-expression errors.
 - Tabs keep unsaved changes and restore the last opened files on startup.
 
 ### SCg graph editor
@@ -70,6 +90,9 @@ role nodes and migration of older relation nodes).
   attachments, node search, zoom, fit-to-graph and PNG export.
 - Full GWF 1.6/2.0 round-trip: unedited metadata, element order, route points
   and unsupported elements are preserved.
+- Auto-save reuses the text editor's setting: a modified graph is written
+  after a short idle delay, while loaded and untitled graphs are never
+  rewritten behind your back.
 - Builder-safe export: types the ostis-ai `sc-builder` cannot resolve are
   rewritten on save, and `rrel_*` elements are stored as role relations
   (`node/const/attribute`) instead of non-role relations.
@@ -77,6 +100,9 @@ role nodes and migration of older relation nodes).
 ### AI assistant
 
 - OpenAI-compatible providers and models, configured in the app.
+- Auto-growing input, role-tagged message bubbles, an empty state and a clear
+  history button; links open in the system browser and streaming follows the
+  output until you scroll up.
 - API keys are encrypted at rest; model settings are stored per model.
 - Files explicitly attached by the user are sent as request context.
 - Configurable startup history and context size; requests can be cancelled
@@ -84,7 +110,9 @@ role nodes and migration of older relation nodes).
 
 ## Getting started
 
-KB-Studio needs **Python 3.10+** and a desktop session with Qt 6.
+KB-Studio needs **Python 3.10+** and a desktop session with Qt 6. The current
+release is **1.6**; the version is reported by the window title and
+`src/__init__.py:__version__`.
 
 ```bash
 python -m venv .venv
@@ -99,6 +127,19 @@ Prebuilt Linux binaries are available on the
 [releases page](https://github.com/TechnoWizardX/KB-Studio/releases).
 
 ## Keyboard shortcuts
+
+### Application
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+P` | Quick search: project files |
+| `Ctrl+Shift+F` | Quick search: text inside project files |
+| `Ctrl+Shift+P` | Quick search: application commands |
+| `Ctrl+F` | Find in the active document |
+| `Ctrl+H` | Replace in the active document |
+| `F3` / `Shift+F3` | Next / previous match |
+| `Ctrl+S` | Save the active document |
+| `Ctrl+W` | Close the active tab |
 
 ### Graph editor
 
@@ -185,17 +226,23 @@ Dockerfile.build            reproducible Ubuntu 22.04 build
 scripts/build-linux.sh      Docker build wrapper
 scripts/check-glibc.py      bundled glibc audit
 src/
+  __init__.py               __version__
   core/                     signals and the AI worker
   gui/
-    code_editor/            SCs text editor and tabs
+    code_editor/            SCs text editor
     graph_editor/           SCg canvas, items, commands, GWF codec, theme
-    left_sidebar/           project tree
+    left_sidebar/           project tree with inline creation and rename
     right_sidebar/          AI chat
-    main_window.py          window, sidebars, editor switch
-    toolbar.py, settings.py
+    search/                 quick search, find/replace, result providers
+    widgets/                shared ElidedLabel and IconButton
+    main_window.py          window, sidebars, status bar wiring
+    editor_workspace.py     shared tab bar for both editors
+    menu_bar.py             menus, quick-search field, panel toggles
+    status_bar.py, empty_editor_state.py, settings.py
   lark_syntax/              SCs grammar and parser
   resources/                themes, icons, prompts
   utils/                    config, theme, security, file helpers
+  utils/search/             Qt-free file, fuzzy and text search
 tests/                      unittest suite
 ```
 

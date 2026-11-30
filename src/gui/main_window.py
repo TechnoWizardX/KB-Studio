@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 import sys
 
+from src import __version__
 from src.utils.config_manager import ConfigManager
 from src.utils.theme_manager import ThemeManager
 
@@ -31,7 +32,7 @@ class MainWindow(QMainWindow):
     def __init__(self, theme_manager: ThemeManager):
         super().__init__()
         self.theme_manager = theme_manager
-        self.setWindowTitle("KB Studio")
+        self.setWindowTitle(f"KB Studio {__version__}")
 
         self.main_widget = QWidget()
         self.main_widget.setObjectName("mainWidget")
@@ -220,6 +221,7 @@ class MainWindow(QMainWindow):
 def init_app():
     app = QApplication(sys.argv)
     app.setApplicationName("KB Studio")
+    app.setApplicationVersion(__version__)
     app.setOrganizationName("OSTIS")
 
     ConfigManager.init_config()
