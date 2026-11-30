@@ -18,9 +18,21 @@
   - Мята-эспрессо (Mint Espresso).
 - Added theme palette lookup for rendering theme previews without applying
   the selected theme.
+- Added a unified quick-search field in the top bar. It searches project file
+  names, text inside project files, SCg graph nodes, current-file symbols and
+  application commands, with prefix-based modes (`%` for text or nodes,
+  `#` for node classes, `@` for symbols, `>` for commands) and a suggestions
+  popup when the field is empty.
+- Added an in-editor find and replace bar for SCs and SCg documents with
+  case-sensitive, whole-word and regular-expression options, match counters,
+  next/previous navigation with wrap-around, replace and replace-all, and
+  inline regular-expression errors.
 
 ### Changed
 
+- Merged the former toolbar into the top menu bar, so application menus,
+  editor-mode controls, settings and the new quick-search field share a single
+  compact row.
 - Consolidated all application themes onto the shared `base.qss` stylesheet;
   `dark.qss` and `light.qss` are no longer separate style sources.
 - Theme JSON palettes now control shared widget styles and new themes can be

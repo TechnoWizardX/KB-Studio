@@ -35,6 +35,7 @@ class SearchOption:
     enabled: Callable[[SearchContext], bool] = _always
     graph_title: str = ""
     graph_hint: str = ""
+    graph_placeholder: str = ""
 
     def title_for(self, context: SearchContext) -> str:
         if context.active_kind == "gwf" and self.graph_title:
@@ -46,6 +47,11 @@ class SearchOption:
             return self.graph_hint
         return self.hint
 
+    def placeholder_for(self, context: SearchContext) -> str:
+        if context.active_kind == "gwf" and self.graph_placeholder:
+            return self.graph_placeholder
+        return self.placeholder
+
 
 SEARCH_OPTIONS: tuple[SearchOption, ...] = (
     SearchOption(
@@ -55,6 +61,7 @@ SEARCH_OPTIONS: tuple[SearchOption, ...] = (
         placeholder="Search text in files…",
         graph_title="Nodes in this graph",
         graph_hint="Search node names, labels and content",
+        graph_placeholder="Search nodes in this graph…",
     ),
     SearchOption(
         prefix="#",

@@ -237,6 +237,7 @@ class SearchPopup(QFrame):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._results: list[SearchResult] = []
 
         self.list = QListWidget(self)
         self.list.setObjectName("searchPopupList")
@@ -868,11 +869,12 @@ class QuickSearchController(QObject):
             parsed = parse_query(self.field.text(), self._kind())
         if parsed.has_prefix:
             option = OPTIONS_BY_PREFIX.get(parsed.prefix)
-            placeholder = (
-                option.placeholder
-                if option is not None
-                else "Search…"
-            )
+            if option is not None:
+                placeholder = option.placeholder_for(
+                    SearchContext(active_kind=self._kind())
+                )
+            else:
+                placeholder = "Search…"
         else:
             root = self.index.root
             placeholder = self._workspace_placeholder(root)
