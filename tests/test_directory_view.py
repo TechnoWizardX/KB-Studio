@@ -8,8 +8,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
+from src.core.signals import signals
 from src.gui.left_sidebar.directory_view import DirectoryTreeViewWidget
 from src.utils.config_manager import ConfigManager
 
@@ -121,3 +122,113 @@ class DirectoryViewTests(unittest.TestCase):
         dir_menu = ProjectContextMenu(self.widget.dir_view, dir_index)
         labels = [action.text() for action in dir_menu.actions()]
         self.assertNotIn("Add file to conversation", labels)
+
+    def test_first_run_disables_creation_and_keeps_the_tree_empty(self):
+        previous = ConfigManager._current_config
+        ConfigManager._current_config = dict(
+            previous,
+            project_dir="",
+            selected_dir="",
+            selected_file="",
+            last_viewed_file="",
+        )
+        widget = DirectoryTreeViewWidget()
+        try:
+            self.assertFalse(widget.mk_file_btn.isEnabled())
+            self.assertFalse(widget.mk_dir_btn.isEnabled())
+            self.assertFalse(widget.project_empty_label.isHidden())
+            self.assertEqual(
+                widget.project_dir_label.text(), "Project not selected"
+            )
+            self.assertFalse(widget.dir_view.rootIndex().isValid())
+
+            with patch(
+                "src.gui.left_sidebar.directory_view.QFileDialog.getExistingDirectory",
+                return_value="",
+            ):
+                widget.make_new_file()
+
+            self.assertFalse(widget.name_edit_status)
+        finally:
+            widget.deleteLater()
+            ConfigManager._current_config = previous
+
+    def test_cancelled_project_switch_changes_nothing(self):
+        emitted = QSignalSpy(signals.selected_new_project_folder)
+        with tempfile.TemporaryDirectory() as other:
+            self.widget.set_project_switch_handler(lambda: False)
+            with patch(
+                "src.gui.left_sidebar.directory_view.QFileDialog.getExistingDirectory",
+                return_value=other,
+            ):
+                self.widget.select_project()
+
+        self.assertEqual(self.widget.project_path, str(self.root))
+        self.assertEqual(self.widget.dir_view.root_path, str(self.root))
+        self.assertEqual(emitted.count(), 0)
+
+    def test_confirmed_project_switch_moves_the_tree(self):
+        emitted = QSignalSpy(signals.selected_new_project_folder)
+        with tempfile.TemporaryDirectory() as other:
+            expected = str(Path(other).resolve())
+            self.widget.set_project_switch_handler(lambda: True)
+            with patch(
+                "src.gui.left_sidebar.directory_view.QFileDialog.getExistingDirectory",
+                return_value=other,
+            ):
+                self.widget.select_project()
+
+            self.assertEqual(emitted.count(), 1)
+            self.assertEqual(self.widget.project_path, expected)
+            self.assertEqual(self.widget.dir_view.root_path, expected)
+
+    def test_inline_rename_uses_rename_path_and_emits_signal(self):
+        index = self.widget.dir_view.tree_model.index(
+            str(self.root / "README.scs")
+        )
+        renamed = QSignalSpy(signals.project_path_renamed)
+
+        self.widget._start_inline_rename(index)
+        self.assertEqual(self.widget.name_edit.text(), "README.scs")
+        self.widget.name_edit.setText("renamed.scs")
+        self.widget.name_edit.returnPressed.emit()
+        self.app.processEvents()
+
+        self.assertTrue((self.root / "renamed.scs").exists())
+        self.assertFalse((self.root / "README.scs").exists())
+        self.assertEqual(renamed.count(), 1)
+
+    def test_inline_rename_reports_a_name_conflict(self):
+        (self.root / "taken.scs").write_text("", encoding="utf-8")
+        index = self.widget.dir_view.tree_model.index(
+            str(self.root / "README.scs")
+        )
+        self.widget._start_inline_rename(index)
+        self.widget.name_edit.setText("taken.scs")
+
+        with patch(
+            "src.gui.left_sidebar.directory_view.QMessageBox.warning"
+        ) as warning:
+            self.widget.name_edit.returnPressed.emit()
+
+        warning.assert_called_once()
+        self.assertTrue((self.root / "README.scs").exists())
+        self.assertEqual(
+            (self.root / "taken.scs").read_text(encoding="utf-8"), ""
+        )
+        self.widget._cancel_inline_creation()
+
+    def test_delete_emits_the_deleted_path(self):
+        path = (self.root / "README.scs").resolve()
+        index = self.widget.dir_view.tree_model.index(str(path))
+        deleted = QSignalSpy(signals.project_path_deleted)
+
+        with patch(
+            "src.gui.left_sidebar.directory_view.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.Yes,
+        ):
+            self.widget.dir_view._delete_index(index)
+
+        self.assertEqual(deleted.count(), 1)
+        self.assertEqual(deleted.at(0)[0], str(path))
+        self.assertFalse(path.exists())

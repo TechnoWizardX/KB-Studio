@@ -3,6 +3,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtTest import QSignalSpy
 from PySide6.QtWidgets import QApplication, QMainWindow, QMenuBar, QWidget
 
 from src.gui.menu_bar import MenuBar
@@ -44,6 +45,20 @@ class MenuBarLayoutTests(unittest.TestCase):
 
         window.close()
         window.deleteLater()
+        self.app.processEvents()
+
+    def test_save_action_requests_the_active_document_save(self):
+        menu_bar = MenuBar()
+        requested = QSignalSpy(menu_bar.save_requested)
+        files_menu = menu_bar.menu_bar.actions()[0].menu()
+        save_action = next(
+            action for action in files_menu.actions() if action.text() == "Save"
+        )
+
+        save_action.trigger()
+
+        self.assertEqual(requested.count(), 1)
+        menu_bar.deleteLater()
         self.app.processEvents()
 
 

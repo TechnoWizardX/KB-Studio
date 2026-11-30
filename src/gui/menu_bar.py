@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QWidget,
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 
 from src.core.signals import signals
 from src.gui.settings import Settings
@@ -18,6 +18,8 @@ from src.utils.config_manager import ConfigManager
 
 class MenuBar(QWidget):
     """Single top row combining application menus and former toolbar controls."""
+
+    save_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -82,7 +84,9 @@ class MenuBar(QWidget):
         signals.theme_changed.connect(self._refresh_search_icon)
 
     def _create_menus(self) -> None:
-        self.menu_bar.addMenu(Files(self.menu_bar))
+        files_menu = Files(self.menu_bar)
+        files_menu.save_requested.connect(self.save_requested)
+        self.menu_bar.addMenu(files_menu)
         self.menu_bar.addMenu(Edit(self.menu_bar))
         self.menu_bar.addMenu(View(self.menu_bar))
         self.menu_bar.addMenu(Help(self.menu_bar))
@@ -169,6 +173,8 @@ class SideBarShowButton(IconButton):
 
 
 class Files(QMenu):
+    save_requested = Signal()
+
     def __init__(self, parent=None):
         super().__init__("Files", parent)
         self.setObjectName("filesMenu")
@@ -187,7 +193,7 @@ class Files(QMenu):
 
         self.addSeparator()
         save_file_action = self.addAction("Save")
-        save_file_action.triggered.connect(signals.save_file_act.emit)
+        save_file_action.triggered.connect(self.save_requested.emit)
 
         auto_save_action = self.addAction("Toggle Auto Save")
         auto_save_action.setCheckable(True)

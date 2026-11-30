@@ -9,7 +9,6 @@ class Signals(QObject):
     execute_create_file = Signal(str)
     execute_create_dir = Signal(str)
     delete_act = Signal()
-    save_file_act = Signal()
     
     message_context_count_updated = Signal(int)
     startup_message_count_updated = Signal(int)
@@ -27,6 +26,11 @@ class Signals(QObject):
     # Emitted after files/folders are created, renamed or deleted so the
     # quick-search index can refresh without rescanning on every keystroke.
     project_files_changed = Signal()
+
+    # Old and new absolute paths of a file or folder renamed in the tree.
+    project_path_renamed = Signal(str, str)
+    # Absolute path of a file or folder deleted from the tree.
+    project_path_deleted = Signal(str)
 
     # Short-lived feedback for the shared status bar ("Created file …").
     status_message = Signal(str)

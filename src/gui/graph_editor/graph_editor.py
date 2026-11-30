@@ -15,8 +15,6 @@ import time as _time
 from pathlib import Path
 
 from PySide6.QtCore import (
-    QByteArray,
-    QMimeData,
     QPointF,
     QRectF,
     QSize,
@@ -189,6 +187,7 @@ class GraphEditorWidget(QFrame):
         self.setObjectName("graphEditorWidget")
         self.file_path: Path | None = None
         self.is_modified = False
+        self.deleted_on_disk = False
     
 
         self.save_timer = QTimer(self)
@@ -1115,12 +1114,7 @@ class GraphEditorWidget(QFrame):
         self._set_status(f"Copied {len(closure)} linked objects.")
 
     def _put_fragment_in_clipboard(self, fragment: str) -> None:
-        mime = QMimeData()
-        mime.setData(GRAPH_MIME, QByteArray(fragment.encode("utf-8")))
-        # text/plain carries the same GWF document, so pasting into other
-        # GWF-aware tools (or back from them) works through the same parser
-        mime.setText(fragment)
-        QGuiApplication.clipboard().setMimeData(mime)
+        QGuiApplication.clipboard().setText(fragment)
 
     def _open_content_editor(self, node: GraphNode) -> None:
         dialog = _ContentDialog(node, self)
@@ -1494,6 +1488,18 @@ class GraphEditorWidget(QFrame):
             return False
         return self._write_graph()
 
+    def retarget_path(self, file_path: str | Path) -> None:
+        """Follow a rename performed outside the editor."""
+        self.file_path = Path(file_path)
+        self.deleted_on_disk = False
+        self.file_changed.emit(str(self.file_path))
+
+    def detach_path(self) -> None:
+        """The file disappeared; keep the content but forget the old path."""
+        self.file_path = None
+        self.deleted_on_disk = True
+        self.file_changed.emit("")
+
     def _write_graph(self) -> bool:
         try:
             safe_file = safe_path(get_project_root(), str(self.file_path))
@@ -1503,6 +1509,7 @@ class GraphEditorWidget(QFrame):
             QMessageBox.warning(self, "Cannot save graph", str(error))
             return False
         self.file_path = safe_file
+        self.deleted_on_disk = False
         self.file_changed.emit(str(safe_file))
         self._mark_modified(False)
         self._set_status(f"Saved {self.file_path.name}.")

@@ -297,6 +297,86 @@ class EditorWorkspaceTests(unittest.TestCase):
             self._menu_action(menu, "Add file to conversation").isEnabled()
         )
 
+    def test_save_active_writes_only_the_active_tab(self):
+        ConfigManager._current_config["auto_save"] = False
+        first = self._open_text()
+        other = self.root / "other.scs"
+        other.write_text("// other", encoding="utf-8")
+        second = self.workspace.apply_file(other)
+        first.insertPlainText("first edit")
+        second.insertPlainText("second edit")
+        self.workspace.tabs.setCurrentWidget(second)
+
+        self.assertTrue(self.workspace.save_active())
+
+        self.assertEqual(
+            (self.root / "main.scs").read_text(encoding="utf-8"), "// sample"
+        )
+        self.assertIn("second edit", other.read_text(encoding="utf-8"))
+
+    def test_rename_updates_the_open_tab_path(self):
+        editor = self._open_text()
+        old = self.root / "main.scs"
+        new = self.root / "renamed.scs"
+        old.rename(new)
+
+        signals.project_path_renamed.emit(str(old), str(new))
+
+        self.assertEqual(editor.abs_path, new.resolve())
+        self.assertEqual(self.workspace.tabs.tabText(0), "renamed.scs")
+        editor.insertPlainText("more")
+        self.assertTrue(editor.save_changes())
+        self.assertIn("more", new.read_text(encoding="utf-8"))
+        self.assertFalse(old.exists())
+
+    def test_rename_of_a_folder_updates_nested_tabs(self):
+        folder = self.root / "sub"
+        folder.mkdir()
+        (folder / "inner.scs").write_text("// inner", encoding="utf-8")
+        editor = self.workspace.apply_file(folder / "inner.scs")
+        renamed = self.root / "renamed"
+        folder.rename(renamed)
+
+        signals.project_path_renamed.emit(str(folder), str(renamed))
+
+        self.assertEqual(editor.abs_path, (renamed / "inner.scs").resolve())
+
+    def test_delete_closes_clean_tabs_and_keeps_modified_content(self):
+        self._open_text()
+        other = self.root / "other.scs"
+        other.write_text("// other", encoding="utf-8")
+        modified = self.workspace.apply_file(other)
+        modified.insertPlainText("draft")
+        (self.root / "main.scs").unlink()
+        other.unlink()
+
+        signals.project_path_deleted.emit(str(self.root / "main.scs"))
+        signals.project_path_deleted.emit(str(other))
+
+        self.assertEqual(self.workspace.tabs.count(), 1)
+        self.assertIs(self.workspace.tabs.widget(0), modified)
+        self.assertIsNone(modified.abs_path)
+        self.assertTrue(
+            self.workspace.tabs.tabText(0).startswith("Untitled (deleted)")
+        )
+
+    def test_save_on_a_deleted_tab_asks_for_a_new_path(self):
+        editor = self._open_text()
+        editor.insertPlainText("draft")
+        deleted = self.root / "main.scs"
+        deleted.unlink()
+        signals.project_path_deleted.emit(str(deleted))
+        target = self.root / "recovered.scs"
+
+        with patch(
+            "src.gui.code_editor.editor.QFileDialog.getSaveFileName",
+            return_value=(str(target), ""),
+        ):
+            self.assertTrue(self.workspace.save_active())
+
+        self.assertEqual(editor.abs_path, target.resolve())
+        self.assertIn("draft", target.read_text(encoding="utf-8"))
+
     @staticmethod
     def _menu_action(menu, text):
         return next(action for action in menu.actions() if action.text() == text)

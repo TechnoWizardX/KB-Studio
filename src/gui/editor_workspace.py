@@ -96,7 +96,8 @@ class EditorWorkspace(QFrame):
         self.tabs.currentChanged.connect(self._on_current_changed)
         signals.theme_changed.connect(self._refresh_close_icons)
         signals.show_bottom_bar.connect(self.set_dev_panel_visible)
-        signals.selected_new_project_folder.connect(self.clear_workspace)
+        signals.project_path_renamed.connect(self._on_path_renamed)
+        signals.project_path_deleted.connect(self._on_path_deleted)
 
         self.find_controller = EditorFindController(self)
         self._restore_session()
@@ -164,6 +165,18 @@ class EditorWorkspace(QFrame):
         self.tabs.setCurrentWidget(editor)
         self._persist_open_tabs()
         return editor
+
+    def save_active(self) -> bool:
+        """Save only the document in the active tab."""
+        editor = self.tabs.currentWidget()
+        if isinstance(editor, CodeEditor):
+            return editor.save_changes()
+        if isinstance(editor, GraphEditorWidget):
+            if editor.file_path is None:
+                editor.save()
+                return editor.file_path is not None and not editor.is_modified
+            return editor.save_changes()
+        return False
 
     # ------------------------------------------------------------------
     # Tab bookkeeping
@@ -304,9 +317,10 @@ class EditorWorkspace(QFrame):
         if widget is not None:
             widget.deleteLater()
 
-    def clear_workspace(self, _new_dir: str | None = None) -> None:
+    def clear_workspace(self, _new_dir: str | None = None) -> bool:
+        """Close every tab; False means the user cancelled a save prompt."""
         if not self.confirm_close_all():
-            return
+            return False
         self._restoring = True
         try:
             while self.tabs.count():
@@ -318,6 +332,7 @@ class EditorWorkspace(QFrame):
         self._persist_open_tabs()
         self.kind_changed.emit("")
         self._emit_status(None)
+        return True
 
     # ------------------------------------------------------------------
     # Active document
@@ -415,7 +430,12 @@ class EditorWorkspace(QFrame):
         index = self.tabs.indexOf(editor)
         if index < 0:
             return
-        name = Path(editor.abs_path).name if editor.abs_path else "Untitled"
+        if editor.abs_path is not None:
+            name = Path(editor.abs_path).name
+        elif getattr(editor, "deleted_on_disk", False):
+            name = "Untitled (deleted)"
+        else:
+            name = "Untitled"
         self.tabs.setTabText(index, f"{name} *" if modified else name)
         if self.tabs.currentWidget() is editor:
             self.save_state_changed.emit(modified)
@@ -448,11 +468,19 @@ class EditorWorkspace(QFrame):
 
     @staticmethod
     def _graph_title(editor: GraphEditorWidget) -> str:
-        return editor.file_path.name if editor.file_path else "Untitled graph"
+        if editor.file_path is not None:
+            return editor.file_path.name
+        if getattr(editor, "deleted_on_disk", False):
+            return "Untitled graph (deleted)"
+        return "Untitled graph"
 
     @staticmethod
     def _graph_tooltip(editor: GraphEditorWidget) -> str:
-        return str(editor.file_path) if editor.file_path else "Unsaved graph"
+        if editor.file_path is not None:
+            return str(editor.file_path)
+        if getattr(editor, "deleted_on_disk", False):
+            return "File was deleted from disk; saving will ask for a new path"
+        return "Unsaved graph"
 
     def _index_of_path(self, file_path: Path) -> int:
         target = Path(file_path).resolve()
@@ -572,6 +600,71 @@ class EditorWorkspace(QFrame):
         ConfigManager.set("selected_file", current_file)
         ConfigManager.set("last_viewed_files", open_files)
         ConfigManager.set("last_viewed_file", current_file)
+
+    # ------------------------------------------------------------------
+    # Files renamed or deleted outside the editor
+    # ------------------------------------------------------------------
+    def _on_path_renamed(self, old_path: str, new_path: str) -> None:
+        """Follow a rename performed in the project tree."""
+        old = Path(old_path)
+        new = Path(new_path)
+        changed = False
+        for index in range(self.tabs.count()):
+            widget = self.tabs.widget(index)
+            path = self._document_path(widget)
+            if path is None:
+                continue
+            try:
+                relative = Path(path).relative_to(old)
+            except ValueError:
+                continue
+            self._retarget_document(widget, new / relative)
+            changed = True
+        if changed:
+            self._persist_open_tabs()
+
+    def _retarget_document(self, widget: QWidget, target: Path) -> None:
+        target = Path(target).resolve()
+        index = self.tabs.indexOf(widget)
+        if isinstance(widget, CodeEditor):
+            widget.abs_path = target
+            widget.deleted_on_disk = False
+            self._update_code_title(widget, widget.document().isModified())
+            if index >= 0:
+                self.tabs.setTabToolTip(index, str(target))
+        elif isinstance(widget, GraphEditorWidget):
+            widget.retarget_path(target)
+
+    def _on_path_deleted(self, deleted_path: str) -> None:
+        """Close tabs for a deleted file; keep unsaved content recoverable."""
+        deleted = Path(deleted_path)
+        for index in reversed(range(self.tabs.count())):
+            widget = self.tabs.widget(index)
+            path = self._document_path(widget)
+            if path is None:
+                continue
+            try:
+                Path(path).relative_to(deleted)
+            except ValueError:
+                continue
+            if isinstance(widget, CodeEditor) and widget.document().isModified():
+                widget.abs_path = None
+                widget.deleted_on_disk = True
+                self._update_code_title(widget, True)
+                self.tabs.setTabToolTip(
+                    index,
+                    "File was deleted from disk; saving will ask for a new path",
+                )
+            elif isinstance(widget, GraphEditorWidget) and widget.is_modified:
+                widget.detach_path()
+                self._update_graph_title(widget, True)
+                self.tabs.setTabToolTip(
+                    index,
+                    "File was deleted from disk; saving will ask for a new path",
+                )
+            else:
+                self._remove_tab(index)
+        self._persist_open_tabs()
 
 
 class TabContextMenu(QMenu):

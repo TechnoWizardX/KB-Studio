@@ -145,6 +145,47 @@ class EditorFindTests(unittest.TestCase):
         self.controller.next_match()
         self.assertTrue(low.isSelected())
 
+    def test_replace_all_with_empty_query_keeps_the_document(self):
+        self.controller.open_find()
+        self.controller.bar.set_replace_visible(True)
+        self.controller.bar.replace_edit.setText("X")
+        self._search("alpha")
+        self.controller.bar.query_edit.clear()
+
+        self.controller.replace_all()
+
+        self.assertEqual(
+            self.editor.toPlainText(), "alpha beta alpha\nGamma alpha"
+        )
+
+    def test_replace_current_with_empty_query_keeps_the_document(self):
+        self.controller.open_find()
+        self.controller.bar.set_replace_visible(True)
+        self.controller.bar.replace_edit.setText("X")
+        self._search("alpha")
+        self.controller.bar.query_edit.clear()
+
+        self.controller.replace_current()
+
+        self.assertEqual(
+            self.editor.toPlainText(), "alpha beta alpha\nGamma alpha"
+        )
+
+    def test_replace_buttons_are_disabled_without_a_query(self):
+        self.controller.open_replace()
+
+        self.assertFalse(self.controller.bar.replace_button.isEnabled())
+        self.assertFalse(self.controller.bar.replace_all_button.isEnabled())
+
+        self.controller.bar.set_query("alpha")
+
+        self.assertTrue(self.controller.bar.replace_button.isEnabled())
+        self.assertTrue(self.controller.bar.replace_all_button.isEnabled())
+
+        self.controller.bar.query_edit.clear()
+
+        self.assertFalse(self.controller.bar.replace_all_button.isEnabled())
+
     def test_replace_is_hidden_for_graphs(self):
         graph = GraphEditorWidget()
         self.workspace.tabs.addTab(graph, "graph.gwf")

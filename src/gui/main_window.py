@@ -51,6 +51,7 @@ class MainWindow(QMainWindow):
             self.menu_bar.set_editor_mode
         )
         self.menu_bar.set_editor_mode(self.editor_workspace.current_kind())
+        self.menu_bar.save_requested.connect(self._save_active)
 
         self.search_controller = QuickSearchController(
             self,
@@ -64,6 +65,9 @@ class MainWindow(QMainWindow):
         show_right_bar = ConfigManager.get("show_right_bar")
         self.last_project = ConfigManager.get("project_dir")
         self.left_bar = LeftSidebarWidget(root_path=self.last_project, show = show_left_bar)
+        self.left_bar.panel.set_project_switch_handler(
+            self.editor_workspace.clear_workspace
+        )
         self.right_bar = RightSidebarWidget(show = show_right_bar)
 
         self.main_splitter = QSplitter(Qt.Horizontal)
@@ -184,13 +188,7 @@ class MainWindow(QMainWindow):
             signals.add_file_to_context.emit(str(path))
 
     def _save_active(self) -> None:
-        editor = self.editor_workspace.tabs.currentWidget()
-        if editor is None:
-            return
-        if hasattr(editor, "save_changes"):
-            editor.save_changes()
-        elif hasattr(editor, "save"):
-            editor.save()
+        self.editor_workspace.save_active()
 
     def _close_current_tab(self) -> None:
         tabs = self.editor_workspace.tabs

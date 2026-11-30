@@ -2,7 +2,6 @@ from importlib.resources import files
 import json
 import logging
 import re
-from pathlib import Path
 
 from src.resources.data import DEFAULT_THEME_CONFIG
 from src.resources.icons import Icons
@@ -45,11 +44,10 @@ class ThemeManager:
             return ""
 
         qss = cls._render_qss(qss_template, cls.colors)
-        icons_dir = Path(str(files("src.resources"))) / "icons"
         icon_variant = cls.colors.get("icon_variant", "dark")
         if icon_variant not in {"dark", "light"}:
             icon_variant = "dark"
-        qss = qss.replace("{{icons_dir}}", icons_dir.as_posix())
+        qss = qss.replace("{{icons_dir}}", ":/icons")
         qss = qss.replace("{{chevron_icon}}", f"chevron_down_{icon_variant}.svg")
         qss = qss.replace("{{chevron_up_icon}}", f"chevron_up_{icon_variant}.svg")
         qss = qss.replace("{{check_icon}}", "check.svg")

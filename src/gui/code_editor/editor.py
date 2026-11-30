@@ -18,6 +18,7 @@ from PySide6.QtGui import (
     QTextCursor,
 )
 from PySide6.QtWidgets import (
+    QFileDialog,
     QMessageBox,
     QPlainTextEdit,
     QTextEdit,
@@ -48,6 +49,7 @@ class CodeEditor(QPlainTextEdit):
         super().__init__()
         self.setObjectName("codeEditor")
         self.abs_path = Path(path).resolve() if path else None
+        self.deleted_on_disk = False
         self.syntax_error: str | None = None
         self.setViewportMargins(20, 0, 0, 0)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
@@ -62,7 +64,6 @@ class CodeEditor(QPlainTextEdit):
             Qt.ShortcutContext.WidgetWithChildrenShortcut
         )
         self.shorcut_save_changes.activated.connect(self.save_changes)
-        signals.save_file_act.connect(self.save_changes)
 
         self.line_highlight = ThemeManager.get_color("line_highlight_color")
         self._search_ranges: list[tuple[int, int]] = []
@@ -316,6 +317,7 @@ class CodeEditor(QPlainTextEdit):
         safe_file = safe_path(get_project_root(), str(file_path))
         text = safe_file.read_text(encoding="utf-8")
         self.abs_path = safe_file
+        self.deleted_on_disk = False
         self._loading_file = True
         try:
             self.setPlainText(text)
@@ -326,10 +328,41 @@ class CodeEditor(QPlainTextEdit):
         self.save_timer.stop()
         self.update_line_area_width()
 
+    def save_as(self) -> bool:
+        """Ask for a path and save the document there."""
+        try:
+            project_root = get_project_root()
+            suggested = project_root / (
+                self.abs_path.name if self.abs_path else "untitled.scs"
+            )
+        except ValueError:
+            project_root = Path.cwd()
+            suggested = project_root / "untitled.scs"
+        selected, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save file",
+            str(suggested),
+            "SCS files (*.scs);;All files (*)",
+        )
+        if not selected:
+            return False
+        try:
+            safe_file = safe_path(project_root, selected)
+            safe_file.write_text(self.toPlainText(), encoding="utf-8")
+        except (OSError, UnicodeError, ValueError) as error:
+            QMessageBox.critical(
+                self, "Cannot save file", f"{selected}\n\n{error}"
+            )
+            return False
+        self.abs_path = safe_file
+        self.deleted_on_disk = False
+        self.document().setModified(False)
+        return True
+
     def save_changes(self) -> bool:
         file_path = self.abs_path
         if not file_path:
-            return False
+            return self.save_as()
         if not self.document().isModified():
             return True
         try:

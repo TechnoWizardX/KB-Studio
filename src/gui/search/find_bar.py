@@ -142,6 +142,8 @@ class FindBar(QFrame):
         )
         replace_row.addWidget(self.replace_button)
         replace_row.addWidget(self.replace_all_button)
+        self.replace_button.setEnabled(False)
+        self.replace_all_button.setEnabled(False)
         layout.addWidget(self.replace_container)
         self.replace_container.hide()
 
@@ -152,6 +154,7 @@ class FindBar(QFrame):
         layout.addWidget(self.error_label)
 
         self.query_edit.textChanged.connect(self.changed)
+        self.query_edit.textChanged.connect(self._update_replace_actions)
         self.query_edit.next_pressed.connect(self.next_requested)
         self.query_edit.previous_pressed.connect(self.previous_requested)
         self.query_edit.escape_pressed.connect(self.closed)
@@ -204,6 +207,12 @@ class FindBar(QFrame):
     def _on_option_toggled(self, _checked: bool) -> None:
         self.changed.emit()
 
+    def _update_replace_actions(self, *_args) -> None:
+        """Replace is meaningless (and destructive) without a query."""
+        has_query = bool(self.query_edit.text().strip())
+        self.replace_button.setEnabled(has_query)
+        self.replace_all_button.setEnabled(has_query)
+
     # ------------------------------------------------------------------
     # State
     # ------------------------------------------------------------------
@@ -233,6 +242,7 @@ class FindBar(QFrame):
         was_blocked = self.query_edit.blockSignals(True)
         self.query_edit.setText(text)
         self.query_edit.blockSignals(was_blocked)
+        self._update_replace_actions()
 
     def query(self) -> str:
         return self.query_edit.text().strip()
@@ -515,6 +525,8 @@ class EditorFindController(QObject):
         editor = self._target
         if not isinstance(editor, CodeEditor):
             return
+        if not self.bar.query():
+            return
         if not self._matches or self._index < 0:
             return
         start, length = self._matches[self._index]
@@ -539,9 +551,13 @@ class EditorFindController(QObject):
         editor = self._target
         if not isinstance(editor, CodeEditor):
             return
+        query = self.bar.query()
+        if not query:
+            self.bar.set_error(None)
+            return
         try:
             pattern = compile_query(
-                self.bar.query(),
+                query,
                 case_sensitive=self.bar.case_sensitive(),
                 regex=self.bar.use_regex(),
                 whole_word=self.bar.whole_word(),
