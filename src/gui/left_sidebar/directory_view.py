@@ -17,7 +17,12 @@ from src.utils.file_manager import (
     rename_path,
     set_creation_base,
 )
-from src.utils.security import safe_path, PathTraversalError, get_project_root
+from src.utils.security import (
+    validate_filename,
+    safe_path,
+    PathTraversalError,
+    get_project_root,
+)
 
 
 class DirectoryTreeViewWidget(QFrame):
@@ -304,6 +309,10 @@ class DirectoryTreeViewWidget(QFrame):
             self._commit_rename()
             return
         name = self.name_edit.text()
+        error = self._new_name_error(name, self._creation_base_path)
+        if error is not None:
+            self._show_inline_error(error)
+            return
         self.name_edit_status = False
         self.name_edit.hide()
         set_creation_base(self._creation_base_path)
@@ -314,6 +323,36 @@ class DirectoryTreeViewWidget(QFrame):
         set_creation_base(None)
         self._creation_base_path = None
         self._context_target_index = QModelIndex()
+
+    def _new_name_error(self, name: str, base: Path | None) -> str | None:
+        """Return a message when the inline name cannot be created."""
+        kind = "folder" if self.creation_mode == "folder" else "file"
+        stripped = name.strip()
+        if not stripped:
+            return f"Enter a name for the new {kind}."
+        if not validate_filename(stripped):
+            return f"“{stripped}” is not a valid {kind} name."
+        try:
+            destination = safe_path(base or get_project_root(), stripped)
+        except (PathTraversalError, ValueError):
+            return f"“{stripped}” is not a valid {kind} name."
+        if destination.exists():
+            return f"“{stripped}” already exists in this folder."
+        return None
+
+    def _show_inline_error(self, message: str) -> None:
+        """Report a validation error without closing the inline name row."""
+        kind = "folder" if self.creation_mode == "folder" else "file"
+        # The dialog steals focus; do not let the focus-out handler cancel the
+        # row while it is open.
+        self._suppress_focus_cancel = True
+        try:
+            QMessageBox.warning(self, f"Create {kind}", message)
+        finally:
+            self._suppress_focus_cancel = False
+        self.name_edit.show()
+        self.name_edit.setFocus()
+        self.name_edit.selectAll()
 
     def _start_inline_rename(self, index) -> None:
         """Rename through the same inline row used for creation."""

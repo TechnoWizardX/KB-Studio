@@ -1,14 +1,18 @@
 from PySide6.QtWidgets import (
+    QApplication,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMenu,
     QMenuBar,
+    QMessageBox,
     QSizePolicy,
     QWidget,
 )
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QKeySequence
 
+from src import __version__
 from src.core.signals import signals
 from src.gui.settings import Settings
 from src.gui.widgets import IconButton
@@ -207,14 +211,153 @@ class Files(QMenu):
         signals.auto_save_changed.emit(checked)
 
 
+_EDIT_METHODS = ("undo", "redo", "cut", "copy", "paste", "selectAll", "selectedText")
+
+
+def _supports(widget, name: str) -> bool:
+    try:
+        return widget is not None and callable(getattr(widget, name, None))
+    except RuntimeError:
+        return False
+
+
+def _edit_target():
+    """Return the focused widget (or its parent) that handles edit commands."""
+    widget = QApplication.focusWidget()
+    while widget is not None:
+        if any(_supports(widget, name) for name in _EDIT_METHODS):
+            return widget
+        try:
+            widget = widget.parentWidget()
+        except RuntimeError:
+            return None
+    return None
+
+
+def _is_menu_focus(widget) -> bool:
+    """True while focus belongs to a menu popup or the top menu bar."""
+    while widget is not None:
+        if isinstance(widget, (QMenu, QMenuBar)):
+            return True
+        if widget.objectName() == "menuBarContainer":
+            return True
+        try:
+            widget = widget.parentWidget()
+        except RuntimeError:
+            return False
+    return False
+
+
+def _has_selection(widget) -> bool:
+    if widget is None:
+        return False
+    if _supports(widget, "textCursor"):
+        return widget.textCursor().hasSelection()
+    if _supports(widget, "hasSelectedText"):
+        return bool(widget.hasSelectedText())
+    if _supports(widget, "selectedText"):
+        return bool(widget.selectedText())
+    return False
+
+
 class Edit(QMenu):
     def __init__(self, parent=None):
         super().__init__("Edit", parent)
         self.setObjectName("editMenu")
+        self._actions: dict[str, object] = {}
+        self._target = None
         self._create_actions()
+        self.aboutToShow.connect(self._on_focus_changed)
+        app = QApplication.instance()
+        if app is not None:
+            app.focusChanged.connect(self._on_focus_changed)
+        self._on_focus_changed()
 
     def _create_actions(self) -> None:
-        pass
+        self._add_action("undo", "Undo", QKeySequence.StandardKey.Undo)
+        self._add_action("redo", "Redo", QKeySequence.StandardKey.Redo)
+        self.addSeparator()
+        self._add_action("cut", "Cut", QKeySequence.StandardKey.Cut)
+        self._add_action("copy", "Copy", QKeySequence.StandardKey.Copy)
+        self._add_action("paste", "Paste", QKeySequence.StandardKey.Paste)
+        self.addSeparator()
+        self._add_action("selectAll", "Select All", QKeySequence.StandardKey.SelectAll)
+
+    def _add_action(self, name: str, title: str, shortcut) -> None:
+        action = self.addAction(title)
+        action.setShortcut(QKeySequence(shortcut))
+        action.triggered.connect(
+            lambda _checked=False, target=name: self._dispatch(target)
+        )
+        self._actions[name] = action
+
+    def _on_focus_changed(self, _old=None, new=None) -> None:
+        """Remember the focused editor so menu focus does not clear the target."""
+        target = _edit_target()
+        if target is not None:
+            self._target = target
+        elif new is not None and not _is_menu_focus(new):
+            self._target = None
+        self._update_actions()
+
+    def _target_widget(self):
+        target = self._target
+        if target is None:
+            return None
+        try:
+            target.objectName()
+        except RuntimeError:
+            self._target = None
+            return None
+        return target
+
+    def _update_actions(self, *_args) -> None:
+        """Match the menu entries to the widget that currently has focus."""
+        target = self._target_widget()
+        selected = _has_selection(target)
+        read_only = True if target is None else bool(
+            getattr(target, "isReadOnly", lambda: False)()
+        )
+        clipboard = QApplication.clipboard().mimeData()
+        can_paste = clipboard is not None and (
+            clipboard.hasText() or clipboard.hasImage() or clipboard.hasUrls()
+        )
+
+        def enable(name: str, available: bool) -> None:
+            action = self._actions.get(name)
+            if action is not None:
+                action.setEnabled(bool(available))
+
+        enable("undo", _supports(target, "undo") and getattr(
+            target, "isUndoAvailable", lambda: True
+        )())
+        enable("redo", _supports(target, "redo") and getattr(
+            target, "isRedoAvailable", lambda: True
+        )())
+        enable("cut", selected and not read_only and _supports(target, "cut"))
+        enable(
+            "copy",
+            selected
+            and (
+                _supports(target, "copy")
+                or _supports(target, "selectedText")
+            ),
+        )
+        enable("paste", can_paste and not read_only and _supports(target, "paste"))
+        enable("selectAll", _supports(target, "selectAll"))
+
+    def _dispatch(self, name: str) -> None:
+        target = self._target_widget()
+        if target is None:
+            return
+        method = getattr(target, name, None)
+        if callable(method):
+            method()
+        elif name == "copy" and _supports(target, "selectedText"):
+            # Plain labels expose selectedText()/setSelection() but no copy().
+            text = target.selectedText()
+            if text:
+                QApplication.clipboard().setText(text)
 
 
 class View(QMenu):
@@ -258,4 +401,17 @@ class Help(QMenu):
         self._create_actions()
 
     def _create_actions(self) -> None:
-        pass
+        about_action = self.addAction("About KB-Studio")
+        about_action.triggered.connect(self._show_about)
+
+    def _show_about(self) -> None:
+        QMessageBox.about(
+            self.window(),
+            "About KB-Studio",
+            (
+                f"<h3>KB-Studio {__version__}</h3>"
+                "<p>A desktop IDE for OSTIS knowledge bases.</p>"
+                "<p>Edit SCg graphs and SCS text in one workspace, with "
+                "project-wide search, a file tree and an AI assistant.</p>"
+            ),
+        )

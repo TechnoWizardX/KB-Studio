@@ -39,6 +39,8 @@
 - Added inline file and folder creation in the project tree: a name field is
   overlaid under the selected folder instead of a toolbar field at the top of
   the panel, and the tree header is hidden.
+- Added standard Edit menu actions (undo, redo, cut, copy, paste and select
+  all) that follow the focused editor or input, and a Help → About entry.
 - Added "Add file to conversation" to the project tree context menu (files
   only, hidden for folders).
 - Added auto-save to the SCg graph editor: it reuses the text editor's
@@ -90,6 +92,9 @@
 
 ### Fixed
 
+- Fixed inline file and folder creation losing the typed name when the name was
+  invalid or already taken: the warning is shown while the inline row stays
+  open with the name selected, so it can be corrected instead of retyped.
 - Fixed opening files from the project tree when the wrong editor was active:
   a `.gwf` selected from a text tab switched the page without loading the
   graph, and a `.scs` selected from a graph tab did nothing. Explicit file

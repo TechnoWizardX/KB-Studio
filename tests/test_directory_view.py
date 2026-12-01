@@ -99,6 +99,44 @@ class DirectoryViewTests(unittest.TestCase):
         self.assertTrue(self.widget.name_edit.isHidden())
         self.assertFalse(any((self.root / "src").iterdir()))
 
+    def test_invalid_inline_name_keeps_the_row_open_and_selected(self):
+        self._select_source_dir()
+        self.widget.make_new_file()
+        self.widget.name_edit.setText("bad/name")
+
+        with patch(
+            "src.gui.left_sidebar.directory_view.QMessageBox.warning"
+        ) as warning:
+            self.widget.name_edit.returnPressed.emit()
+            self.app.processEvents()
+
+        warning.assert_called_once()
+        self.assertTrue(self.widget.name_edit_status)
+        self.assertFalse(self.widget.name_edit.isHidden())
+        self.assertEqual(self.widget.name_edit.text(), "bad/name")
+        self.assertEqual(self.widget.name_edit.selectedText(), "bad/name")
+        self.assertFalse((self.root / "src" / "bad").exists())
+        self.widget._cancel_inline_creation()
+
+    def test_duplicate_inline_name_keeps_the_row_open_and_selected(self):
+        self._select_source_dir()
+        (self.root / "src" / "taken.scs").write_text("", encoding="utf-8")
+        self.widget.make_new_file()
+        self.widget.name_edit.setText("taken.scs")
+
+        with patch(
+            "src.gui.left_sidebar.directory_view.QMessageBox.warning"
+        ) as warning:
+            self.widget.name_edit.returnPressed.emit()
+            self.app.processEvents()
+
+        warning.assert_called_once()
+        self.assertTrue(self.widget.name_edit_status)
+        self.assertFalse(self.widget.name_edit.isHidden())
+        self.assertEqual(self.widget.name_edit.text(), "taken.scs")
+        self.assertEqual(self.widget.name_edit.selectedText(), "taken.scs")
+        self.widget._cancel_inline_creation()
+
     def test_context_menu_offers_chat_context_only_for_files(self):
         from src.core.signals import signals
         from src.gui.left_sidebar.directory_view import ProjectContextMenu

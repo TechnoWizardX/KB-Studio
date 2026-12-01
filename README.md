@@ -38,6 +38,8 @@ graph editor; 1.6 makes a knowledge base quicker to move around in:
   Light, Lavender Graphite, Moccha, Mint Espresso) on a shared stylesheet,
   inline file and folder creation in the project tree, and auto-save for the
   graph editor.
+- Working Edit and Help menus: standard undo, redo, cut, copy, paste and select
+  all actions follow the focused editor, and Help opens an About dialog.
 - A reworked AI chat panel: auto-growing input, role-tagged message bubbles,
   clear history, external links and streaming that follows the output until
   you scroll up.
