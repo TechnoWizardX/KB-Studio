@@ -105,6 +105,23 @@ class EditorFindTests(unittest.TestCase):
             self.editor.toPlainText(), "X beta X\nGamma X"
         )
 
+    def test_replace_all_reports_an_invalid_backreference(self):
+        self.controller.open_find()
+        self.controller.bar.set_replace_visible(True)
+        self.controller.bar.regex_button.setChecked(True)
+        self.controller.bar.replace_edit.setText("\\9")
+        self._search("(alpha)")
+
+        self.controller.replace_all()
+
+        self.assertEqual(
+            self.editor.toPlainText(), "alpha beta alpha\nGamma alpha"
+        )
+        self.assertFalse(self.controller.bar.error_label.isHidden())
+        self.assertIn(
+            "Invalid replacement", self.controller.bar.error_label.text()
+        )
+
     def test_replace_current_only_changes_one_match(self):
         self.controller.open_find()
         self.controller.bar.set_replace_visible(True)

@@ -464,7 +464,11 @@ class QuickSearchController(QObject):
                 self.dismiss(clear=True)
                 return True
         elif event_type == QEvent.Type.FocusIn:
-            self._search()
+            # Qt hands initial focus to the first focusable widget when the
+            # window opens or is re-activated. Opening the lookup then makes
+            # the popup appear on its own at startup, as if Ctrl+P was pressed.
+            if event.reason() != Qt.FocusReason.ActiveWindowFocusReason:
+                self._search()
         elif event_type == QEvent.Type.FocusOut:
             QTimer.singleShot(120, self._hide_if_unfocused)
         return super().eventFilter(obj, event)

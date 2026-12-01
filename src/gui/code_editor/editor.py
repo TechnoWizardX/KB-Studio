@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 class CodeEditor(QPlainTextEdit):
     syntax_status_changed = Signal(object)
     cursor_moved = Signal(int, int)
+    saved_as = Signal(str)
 
     parser = SCSParser()
     bracket_pairs = {"(": ")", "[": "]", "{": "}"}
@@ -357,6 +358,7 @@ class CodeEditor(QPlainTextEdit):
         self.abs_path = safe_file
         self.deleted_on_disk = False
         self.document().setModified(False)
+        self.saved_as.emit(str(safe_file))
         return True
 
     def save_changes(self) -> bool:

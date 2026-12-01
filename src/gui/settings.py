@@ -99,6 +99,7 @@ class Settings(QDialog):
         self.chat_frame_layout.addWidget(self.max_context_messages)
 
         self.settings_layout.addStretch()
+        signals.auto_save_changed.connect(lambda state : self.auto_save_checkbox.setChecked(state))
 
     def _create_theme_button(self, label: str, theme: str, checked: bool) -> QPushButton:
         button = QPushButton()

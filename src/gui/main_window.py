@@ -99,6 +99,20 @@ class MainWindow(QMainWindow):
         self.editor_workspace.zoom_changed.connect(self.status_bar.set_zoom)
         signals.status_message.connect(self.status_bar.flash)
         self.editor_workspace.refresh_status()
+        self._focus_startup_document()
+
+    def _focus_startup_document(self) -> None:
+        """Keep initial focus out of the quick-search field.
+
+        Otherwise the first typed character would go to search and the
+        quick-open popup would appear before the user asked for it.
+        """
+        editor = self.editor_workspace.tabs.currentWidget()
+        if editor is not None:
+            view = getattr(editor, "view", None)
+            (view or editor).setFocus()
+        else:
+            self.editor_workspace.tabs.setFocus()
 
     def _on_file_selected(self, file_path: str) -> None:
         """Open a file from the sidebar in the matching editor tab."""

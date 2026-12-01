@@ -375,6 +375,10 @@ class EditorWorkspaceTests(unittest.TestCase):
             self.assertTrue(self.workspace.save_active())
 
         self.assertEqual(editor.abs_path, target.resolve())
+        self.assertEqual(self.workspace.tabs.tabText(0), "recovered.scs")
+        self.assertEqual(
+            self.workspace.tabs.tabToolTip(0), str(target.resolve())
+        )
         self.assertIn("draft", target.read_text(encoding="utf-8"))
 
     @staticmethod

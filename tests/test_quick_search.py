@@ -80,6 +80,12 @@ class QuickSearchTests(unittest.TestCase):
         # Node classes need an active graph.
         self.assertNotIn("Node class", self._titles())
 
+    def test_showing_the_window_does_not_open_the_quick_open_popup(self):
+        self.window.show()
+        self.app.processEvents()
+
+        self.assertFalse(self.controller.popup.isVisible())
+
     def test_file_name_search_ranks_the_root_file_first(self):
         self.field.setText("main")
 

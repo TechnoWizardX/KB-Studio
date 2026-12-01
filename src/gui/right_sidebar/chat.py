@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import (QWidget, QDialogButtonBox, QFrame, QFormLayout, QSizePolicy,
                                QPushButton, QLabel, QTextEdit, QComboBox, QScrollArea,
                                QVBoxLayout, QHBoxLayout, QDialog, QMessageBox, QLineEdit, QFileDialog)
-from PySide6.QtCore import QThread, Qt, QTimer, QEvent, QUrl, Signal
+from PySide6.QtCore import QThread, Qt, QTimer, QEvent, QUrl, Signal, QSize
 from PySide6.QtGui import QDesktopServices
 from src.gui.widgets import IconButton
 from src.utils.config_manager import ConfigManager
@@ -549,7 +549,7 @@ class ChatBot(QFrame):
         message = self._active_ai_message
         self._finish_generation()
         if message:
-            message.label.setText(f"{message.content}\n\n[Error: {error}]")
+            message.append_error(error)
 
     def eventFilter(self, obj, event):
         if obj is self.chat_input and event.type() == QEvent.Type.KeyPress:
@@ -614,12 +614,16 @@ class MessagesBox(QScrollArea):
     def add_message(self, text, author, created_at=None) -> "Message | None":
         self._empty_state.hide()
         message = Message(text, author, created_at)
-        message.setMaximumWidth(self._message_max_width())
+        # Fixed width, not only a maximum: a word-wrapped QLabel keeps its old
+        # size hint otherwise, so the text would not reflow when the panel is
+        # resized.
+        message.setFixedWidth(self._message_max_width())
         alignment = Qt.AlignmentFlag.AlignLeft if author == "ai" else Qt.AlignmentFlag.AlignRight
         self.main_layout.insertWidget(
             self.main_layout.count() - 1, message, 0, alignment
         )
         message.content_changed.connect(self._on_message_grew)
+        message.height_changed.connect(self._on_message_grew)
         self._auto_scroll = True
         self._scroll_to_bottom()
         if author == "ai":
@@ -642,7 +646,24 @@ class MessagesBox(QScrollArea):
         for index in range(self.main_layout.count()):
             widget = self.main_layout.itemAt(index).widget()
             if isinstance(widget, Message):
-                widget.setMaximumWidth(max_width)
+                widget.setFixedWidth(max_width)
+        QTimer.singleShot(0, self._sync_content_height)
+
+    def _sync_content_height(self) -> None:
+        """Shrink or grow the scroll content to the laid-out message heights.
+
+        QScrollArea grows its widget when text arrives but does not shrink it
+        back on its own, which would leave empty space after widening the
+        chat panel and letting the messages reflow.
+        """
+        self.main_layout.activate()
+        width = self.viewport().width()
+        height = max(
+            self.viewport().height(),
+            self.main_layout.sizeHint().height(),
+        )
+        if self.container.size() != QSize(width, height):
+            self.container.resize(width, height)
 
     def clear_messages(self) -> None:
         for index in reversed(range(self.main_layout.count())):
@@ -654,6 +675,7 @@ class MessagesBox(QScrollArea):
         self._empty_state.show()
         self._auto_scroll = True
         self.verticalScrollBar().setValue(0)
+        QTimer.singleShot(0, self._sync_content_height)
 
     def _on_scrolled(self, value: int) -> None:
         """Stop following the stream once the user scrolls up."""
@@ -665,6 +687,9 @@ class MessagesBox(QScrollArea):
             self.verticalScrollBar().setValue(maximum)
 
     def _on_message_grew(self) -> None:
+        # The label's new height reaches the container layout on the next
+        # event-loop turn, so measure after that rather than immediately.
+        QTimer.singleShot(0, self._sync_content_height)
         if self._auto_scroll:
             self._scroll_to_bottom()
 
@@ -742,6 +767,7 @@ class ContextFile(QFrame):
 
 class Message(QFrame):
     content_changed = Signal()
+    height_changed = Signal()
 
     def __init__(self, text, author, created_at=None):
         super().__init__()
@@ -784,6 +810,12 @@ class Message(QFrame):
         meta_layout.addWidget(self.date)
         self.main_layout.addLayout(meta_layout)
 
+        self._height_sync = QTimer(self)
+        self._height_sync.setSingleShot(True)
+        self._height_sync.setInterval(0)
+        self._height_sync.timeout.connect(self._sync_label_height)
+        self._height_sync.start()
+
         # Typing cursor for AI messages
         if self._streaming:
             self._cursor_timer = QTimer(self)
@@ -794,17 +826,55 @@ class Message(QFrame):
     def _open_link(self, url: str) -> None:
         QDesktopServices.openUrl(QUrl(url))
 
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._height_sync.start()
+
+    def _set_label_text(self, text: str) -> None:
+        self.label.setText(text)
+        if self.label.width() > 1:
+            self._sync_label_height()
+        else:
+            self._height_sync.start()
+
+    def _sync_label_height(self) -> None:
+        """Give the wrapped label its full height for the current width.
+
+        A word-wrapped QLabel inside the chat's scroll area reports the right
+        height-for-width, but the surrounding layouts can keep the old height
+        while text streams in, clipping the last lines at the bottom. The
+        fixed height also has to be lifted before measuring, otherwise
+        heightForWidth is clamped to the previous width's value and the text
+        no longer reflows when the panel is resized.
+        """
+        width = self.label.width()
+        if width <= 1:
+            return
+        current = self.label.minimumHeight()
+        self.label.setMinimumHeight(0)
+        self.label.setMaximumHeight(16777215)
+        needed = self.label.heightForWidth(width)
+        if needed <= 0:
+            return
+        self.label.setFixedHeight(needed)
+        if needed != current:
+            self.height_changed.emit()
+
     def _toggle_cursor(self):
         """Toggle typing cursor visibility"""
         if not self._streaming:
             return
-        self.label.setText(self.content + ("▌" if self._cursor_visible else ""))
+        self._set_label_text(
+            self.content + ("▌" if self._cursor_visible else "")
+        )
         self._cursor_visible = not self._cursor_visible
 
     def add_chunk(self, chunk):
         """Append chunk to message text - runs in main thread via Qt queued connection"""
         self.content += chunk
-        self.label.setText(self.content + ("▌" if self._streaming and self._cursor_visible else ""))
+        self._set_label_text(
+            self.content + ("▌" if self._streaming and self._cursor_visible else "")
+        )
         self.content_changed.emit()
 
     def finish_streaming(self):
@@ -814,7 +884,11 @@ class Message(QFrame):
             if hasattr(self, '_cursor_timer'):
                 self._cursor_timer.stop()
             # Remove cursor if present
-            self.label.setText(self.content)
+            self._set_label_text(self.content)
+
+    def append_error(self, error: str) -> None:
+        """Show a failed request in the message without losing partial text."""
+        self._set_label_text(f"{self.content}\n\n[Error: {error}]")
 
 
 class AddModelDialog(QDialog):

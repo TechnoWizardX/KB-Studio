@@ -210,6 +210,11 @@ class EditorWorkspace(QFrame):
             )
         )
         editor.cursor_moved.connect(self._on_cursor_moved)
+        editor.saved_as.connect(
+            lambda path, current_editor=editor: self._on_code_saved_as(
+                current_editor, path
+            )
+        )
         self._set_close_button(index, editor)
 
     def _add_graph_tab(self, editor: GraphEditorWidget) -> None:
@@ -439,6 +444,18 @@ class EditorWorkspace(QFrame):
         self.tabs.setTabText(index, f"{name} *" if modified else name)
         if self.tabs.currentWidget() is editor:
             self.save_state_changed.emit(modified)
+
+    def _on_code_saved_as(self, editor: CodeEditor, path: str) -> None:
+        """Refresh the tab and session after Save As chooses a new path."""
+        index = self.tabs.indexOf(editor)
+        if index < 0:
+            return
+        self._update_code_title(editor, editor.document().isModified())
+        self.tabs.setTabToolTip(index, str(path))
+        if self.tabs.currentWidget() is editor:
+            self.document_changed.emit(str(path), "scs")
+        self._persist_open_tabs()
+        signals.project_files_changed.emit()
 
     def _update_graph_title(
         self, editor: GraphEditorWidget, _modified: bool

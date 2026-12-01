@@ -572,28 +572,36 @@ class EditorFindController(QObject):
             for match in pattern.finditer(text)
         ]
         if not matches:
+            self.bar.set_error(None)
             return
 
         replacement_text = self.bar.replacement()
         use_regex = self.bar.use_regex()
-        cursor = editor.textCursor()
-        cursor.beginEditBlock()
-        try:
-            for start, length, match in reversed(matches):
-                replacement = (
+        # Expand every replacement before touching the document: a bad
+        # backreference must not leave a half-replaced file behind, and the
+        # error has to survive the search refresh that follows a replace.
+        replacements: list[tuple[int, int, str]] = []
+        for start, length, match in matches:
+            try:
+                expanded = (
                     match.expand(replacement_text)
                     if use_regex
                     else replacement_text
                 )
-                cursor.setPosition(start)
-                cursor.setPosition(
-                    start + length, QTextCursor.MoveMode.KeepAnchor
-                )
-                cursor.insertText(replacement)
-        except re.error as error:
-            self.bar.set_error(f"Invalid replacement: {error}")
-        finally:
-            cursor.endEditBlock()
+            except re.error as error:
+                self.bar.set_error(f"Invalid replacement: {error}")
+                return
+            replacements.append((start, length, expanded))
+
+        cursor = editor.textCursor()
+        cursor.beginEditBlock()
+        for start, length, replacement in reversed(replacements):
+            cursor.setPosition(start)
+            cursor.setPosition(
+                start + length, QTextCursor.MoveMode.KeepAnchor
+            )
+            cursor.insertText(replacement)
+        cursor.endEditBlock()
         self._run_search()
 
     def _replacement_for(self, text: str, start: int) -> str | None:

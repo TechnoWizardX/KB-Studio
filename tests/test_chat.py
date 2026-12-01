@@ -107,6 +107,77 @@ class ChatMessageTests(unittest.TestCase):
         self.assertEqual(updates, ["Hello", "Hello world"])
         self.assertEqual(message.label.text(), "Hello world")
 
+    def test_long_streamed_message_is_not_clipped_at_the_bottom(self):
+        box = MessagesBox()
+        box.resize(340, 520)
+        box.show()
+        message = box.add_message("", "ai")
+        self.app.processEvents()
+
+        for index in range(20):
+            message.add_chunk(
+                f"Строка {index}. " + "Длинный текст ответа. " * 4 + "\n"
+            )
+            self.app.processEvents()
+        self.app.processEvents()
+
+        self.assertEqual(message.label.height(), self._required_height(message))
+        self.assertGreaterEqual(
+            box.container.height(),
+            max(box.viewport().height(), box.main_layout.sizeHint().height()),
+        )
+
+        box.close()
+        box.deleteLater()
+        self.app.processEvents()
+
+    def test_widening_the_chat_reflows_messages_and_removes_empty_space(self):
+        box = MessagesBox()
+        box.resize(340, 520)
+        box.show()
+        message = box.add_message(
+            ("Длинный текст ответа ассистента. " * 6 + "\n\n") * 10, "ai"
+        )
+        self.app.processEvents()
+        narrow_height = self._required_height(message)
+        narrow_width = message.label.width()
+
+        box.resize(700, 520)
+        self.app.processEvents()
+        self.app.processEvents()
+        wide_height = self._required_height(message)
+
+        self.assertGreater(message.label.width(), narrow_width)
+        self.assertLess(wide_height, narrow_height)
+        self.assertEqual(message.label.height(), wide_height)
+        self.assertEqual(
+            box.container.height(),
+            max(box.viewport().height(), box.main_layout.sizeHint().height()),
+        )
+
+        box.resize(340, 520)
+        self.app.processEvents()
+        self.app.processEvents()
+        self.assertEqual(message.label.height(), narrow_height)
+        self.assertEqual(
+            box.container.height(),
+            max(box.viewport().height(), box.main_layout.sizeHint().height()),
+        )
+
+        box.close()
+        box.deleteLater()
+        self.app.processEvents()
+
+    @staticmethod
+    def _required_height(message) -> int:
+        """Measure the label without the fixed height applied by the widget."""
+        label = message.label
+        label.setMinimumHeight(0)
+        label.setMaximumHeight(16777215)
+        height = label.heightForWidth(label.width())
+        message._sync_label_height()
+        return height
+
 
 class ChatPromptContextTests(unittest.TestCase):
     @classmethod
