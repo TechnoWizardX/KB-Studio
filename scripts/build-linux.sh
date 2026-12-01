@@ -7,6 +7,10 @@ cd "$ROOT"
 OUTPUT="dist"
 NO_CACHE=()
 BUILD_ARGS=()
+# Use the host network for the throwaway build container. The default Docker
+# bridge has no outbound connection on some hosts, so apt-get update times out
+# against the Ubuntu mirrors even though the host itself is online.
+NETWORK="host"
 
 usage() {
     cat <<'EOF'
@@ -18,6 +22,7 @@ Options:
   --no-cache           rebuild all Docker layers
   --output DIR         output directory (default: dist)
   --glibc-max VERSION  fail if the bundle needs a newer glibc (default: 2.35)
+  --network MODE       Docker build network: host (default) or default
   -h, --help           show this help
 EOF
 }
@@ -36,6 +41,11 @@ while (($#)); do
         --glibc-max)
             [ $# -ge 2 ] || { echo "error: --glibc-max needs a version" >&2; exit 2; }
             BUILD_ARGS+=(--build-arg "GLIBC_MAX=$2")
+            shift 2
+            ;;
+        --network)
+            [ $# -ge 2 ] || { echo "error: --network needs a mode" >&2; exit 2; }
+            NETWORK="$2"
             shift 2
             ;;
         -h|--help)
@@ -66,12 +76,19 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Building KB-Studio (Ubuntu 22.04, glibc 2.35)..." >&2
-DOCKER_BUILDKIT=1 docker build \
+if ! DOCKER_BUILDKIT=1 docker build \
     -f Dockerfile.build \
+    --network "$NETWORK" \
     --output "type=local,dest=$tmp" \
     "${NO_CACHE[@]}" \
     "${BUILD_ARGS[@]}" \
-    .
+    .; then
+    echo "error: Docker build failed" >&2
+    if [ "$NETWORK" != "host" ]; then
+        echo "If apt could not reach the Ubuntu mirrors, retry with --network host." >&2
+    fi
+    exit 1
+fi
 
 binary="$tmp/KB-Studio"
 if [ ! -x "$binary" ]; then

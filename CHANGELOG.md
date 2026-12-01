@@ -115,6 +115,9 @@
 
 ### Build and resources
 
+- `scripts/build-linux.sh` now uses host networking for the Docker build by
+  default, because some Docker bridge setups cannot reach the Ubuntu mirrors;
+  pass `--network default` to keep the build isolated.
 - Updated theme resources to support the shared stylesheet and the new
   palettes in packaged builds.
 - Expanded theme-manager tests to cover every discovered theme and the shared

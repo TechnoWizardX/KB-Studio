@@ -189,7 +189,11 @@ scripts/build-linux.sh
 
 The script builds into a temporary directory, replaces `dist/KB-Studio` only
 after a successful build, prints the SHA-256 and audits the bundled glibc
-version. Use `--no-cache`, `--output DIR` or `--glibc-max VERSION` as needed.
+version. Use `--no-cache`, `--output DIR`, `--glibc-max VERSION` or
+`--network MODE` as needed. The build container uses host networking by default
+(`--network host`) because Docker's bridge network has no outbound connection
+on some systems, which makes `apt-get update` time out; pass
+`--network default` to keep the build isolated.
 The image installs Python 3.10, the Qt runtime libraries (so PyInstaller can
 collect the Qt plugins), `binutils` and PyInstaller, then runs
 `pyinstaller --noconfirm --clean KB-Studio.spec` and the glibc check.
