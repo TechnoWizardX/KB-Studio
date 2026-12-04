@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.6] - 2026-11-30
+## [1.6] - 2026-12-04
 
 ### Added
 
@@ -129,6 +129,10 @@
   icon-variant resolution.
 - `KB-Studio.spec` reads `src.__version__` and embeds it as a version resource
   in Windows executables.
+- Fixed the packaged Linux build crashing at startup on Python 3.10 with
+  `NameError: name 'TabContextMenu' is not defined`; modules that use forward
+  references in annotations now enable postponed evaluation, and the build was
+  verified with Python 3.10.
 
 ## [1.5] - 2026-11-01
 

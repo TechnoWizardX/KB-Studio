@@ -12,11 +12,11 @@ in one window.
 </p>
 
 <p align="center">
-  <img src="graph.png" width="620" alt="SCg graph rendered by KB-Studio">
+  <img src="preview.png" width="900" alt="KB-Studio showing an SCg graph and the AI assistant">
 </p>
 
 <p align="center">
-  An SCg graph produced with the KB-Studio graph editor (PNG export).
+  KB-Studio with an SCg graph, the project tree and the AI assistant panel.
 </p>
 
 ## What's new in 1.6
@@ -43,10 +43,14 @@ graph editor; 1.6 makes a knowledge base quicker to move around in:
 - A reworked AI chat panel: auto-growing input, role-tagged message bubbles,
   clear history, external links and streaming that follows the output until
   you scroll up.
+- A stricter SCs parser: a sentence now needs a connector or an alias
+  declaration, so bare `concept;;` and standalone `(a -> b);;` are reported as
+  syntax errors.
 
 The release also shares one auto-save rule between the text and graph editors,
-fixes files opened from the project tree landing in the wrong editor, and
-cleans up icons, tooltips and UI copy across the window.
+fixes files opened from the project tree landing in the wrong editor, makes the
+packaged Linux build start correctly on Python 3.10, and cleans up icons,
+tooltips and UI copy across the window.
 
 ## Features
 
@@ -72,6 +76,9 @@ cleans up icons, tooltips and UI copy across the window.
 
 - Syntax highlighting and live error reporting based on the OSTIS SCs grammar
   (Lark), with the error position marked in the text.
+- Sentence validation follows the OSTIS grammar: a sentence must contain a
+  connector or an alias declaration, so a bare `concept;;` is marked as an
+  error.
 - Line numbers, bracket auto-completion, zoom (`Ctrl++` / `Ctrl+-`) and
   optional auto-save.
 - Find and replace with match counters, next/previous navigation with
@@ -187,7 +194,8 @@ scripts/build-linux.sh
 ./dist/KB-Studio
 ```
 
-The script builds into a temporary directory, replaces `dist/KB-Studio` only
+If your user is not in the `docker` group, run the script with `sudo`. The
+script builds into a temporary directory, replaces `dist/KB-Studio` only
 after a successful build, prints the SHA-256 and audits the bundled glibc
 version. Use `--no-cache`, `--output DIR`, `--glibc-max VERSION` or
 `--network MODE` as needed. The build container uses host networking by default
