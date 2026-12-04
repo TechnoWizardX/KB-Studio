@@ -36,7 +36,7 @@ class SCSSyntaxHighlighterTests(unittest.TestCase):
         self.assertEqual(self._color_at(0, 19), "#858585")
 
     def test_highlights_multiline_comments_without_coloring_following_tokens(self):
-        self.document.setPlainText("/* comment\nstill */ node2;;")
+        self.document.setPlainText("/* comment\nstill */ node2 -> node3;;")
         self.highlighter.rehighlight()
 
         self.assertEqual(self._color_at(0, 2), "#858585")

@@ -3,7 +3,6 @@ start: sentence*
 sentence: sentence_body END_SENTENCE
 
 sentence_body: element chain
-             | element
              | alias_decl
 
 alias_decl: ALIAS EQUALS element

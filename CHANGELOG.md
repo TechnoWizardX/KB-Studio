@@ -112,6 +112,11 @@
   counters are spin boxes that save immediately.
 - Fixed blurry icons on 30 px buttons, an invisible 5 px splitter drag area on
   a 1 px handle, and panel collapsing during splitter drags.
+- Fixed the SCs parser accepting a bare element as a sentence: `concept;;`,
+  `...;;`, `{ a; b };;`, `[text];;`, `@alias;;` and a standalone compound such
+  as `(a -> b);;` are now rejected, because every SCs sentence needs a
+  connector or an alias declaration. The editor marks these lines as syntax
+  errors instead of silently accepting them.
 
 ### Build and resources
 
