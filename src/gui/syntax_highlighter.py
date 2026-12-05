@@ -1,14 +1,21 @@
 import re
+from typing import NamedTuple
 
-from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QFont
-from PySide6.QtCore import Qt
+from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor
 from src.lark_syntax.parser import SCSParser
 from lark import Tree, Token
-from lark.exceptions import UnexpectedInput
+
+
+class _LexToken(NamedTuple):
+    """Delimiter token produced without a full parse."""
+
+    type: str
+    start_pos: int
+    end_pos: int
 
 
 class SCSHighlighter(QSyntaxHighlighter):
-    """Syntax highlighting for SCs tokens, comments, and parser errors."""
+    """Syntax highlighting for SCs tokens, comments, and delimiters."""
 
     # Only bracket/delimiter tokens with distinct colors per type (dark theme)
     BRACKET_COLORS_DARK = {
@@ -55,6 +62,20 @@ class SCSHighlighter(QSyntaxHighlighter):
     # Tokens to highlight (only brackets/delimiters)
     BRACKET_TOKENS = frozenset(BRACKET_COLORS_DARK.keys())
     SEMANTIC_TOKENS = frozenset({"LINK_CONTENT"})
+    # Longest lexemes first so ``(*`` wins over ``(`` and ``[*`` over ``[``.
+    BRACKET_LEXEMES = (
+        ("LPAREN_STAR", "(*"),
+        ("STAR_RPAREN", "*)"),
+        ("LBRACKET_STAR", "[*"),
+        ("STAR_RBRACKET", "*]"),
+        ("ELLIPSIS", "..."),
+        ("LPAREN", "("),
+        ("RPAREN", ")"),
+        ("LBRACE", "{"),
+        ("RBRACE", "}"),
+        ("LBRACKET", "["),
+        ("RBRACKET", "]"),
+    )
     COMMENT_STATE = 1
     IDENTIFIER_PATTERN = re.compile(r"[A-Za-z0-9_.]+")
     EDGE_TOKENS = (
@@ -97,11 +118,8 @@ class SCSHighlighter(QSyntaxHighlighter):
         self._formats = {}
         self._comment_format = QTextCharFormat()
         self._string_format = QTextCharFormat()
-        self._error_format = QTextCharFormat()
-        self._error_format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.SpellCheckUnderline)
-        self._error_positions = []  # List of (start, end) positions
         self._theme = 'dark'
-        self._cached_tokens = []  # Cache tokens from last successful parse
+        self._cached_tokens = []  # Parse tokens or lexical fallback delimiters
         self._cached_text: str | None = None
         self._build_formats()
 
@@ -109,7 +127,6 @@ class SCSHighlighter(QSyntaxHighlighter):
         """Create QTextCharFormat for each bracket type based on current theme."""
         is_light = self._theme in ('light', 'solarized_light')
         colors = self.BRACKET_COLORS_LIGHT if is_light else self.BRACKET_COLORS_DARK
-        error_color = '#cd3131' if is_light else '#f14c4c'
         semantic_colors = (
             {
                 "ID": "#ce9178",
@@ -146,10 +163,7 @@ class SCSHighlighter(QSyntaxHighlighter):
         comment_color = "#6a737d" if self._theme in ('light', 'solarized_light') else "#858585"
         self._comment_format.setForeground(QColor(comment_color))
         self._string_format = semantic_formats["STRING"]
-        
-        # Update error format with theme-appropriate color
-        self._error_format.setUnderlineColor(QColor(error_color))
-        
+
 
     def set_theme(self, theme_name: str):
         """Update highlighter colors for a new theme."""
@@ -161,16 +175,6 @@ class SCSHighlighter(QSyntaxHighlighter):
         else:
             self._theme = 'dark'
         self._build_formats()
-        self.rehighlight()
-
-    def set_error_positions(self, positions: list[tuple[int, int]]):
-        """Set error positions for underline highlighting."""
-        self._error_positions = positions
-        self.rehighlight()
-
-    def clear_errors(self):
-        """Clear error highlights."""
-        self._error_positions = []
         self.rehighlight()
 
     def _extract_tokens(self, tree):
@@ -191,25 +195,41 @@ class SCSHighlighter(QSyntaxHighlighter):
         walk(tree)
         return tokens
 
+    def _lexical_bracket_tokens(self, text: str) -> list[_LexToken]:
+        """Find delimiters without parsing, for documents that do not parse.
+
+        A single syntax error should not strip every bracket of its colour,
+        so the highlighter falls back to a small lexical scanner. Comments and
+        strings are painted afterwards and still cover delimiters inside them.
+        """
+        tokens = []
+        position = 0
+        length = len(text)
+        while position < length:
+            for token_type, lexeme in self.BRACKET_LEXEMES:
+                if text.startswith(lexeme, position):
+                    tokens.append(
+                        _LexToken(token_type, position, position + len(lexeme))
+                    )
+                    position += len(lexeme)
+                    break
+            else:
+                position += 1
+        return tokens
+
     def _update_token_cache(self, text: str):
         """Parse text and cache bracket tokens for highlighting."""
         try:
             tree = self.parser.parse(text)
-            self._cached_tokens = self._extract_tokens(tree)
-        except UnexpectedInput:
-            # Parse error: cached tokens belong to the previous text and
-            # must not be drawn on the new one until the next valid parse.
-            self._cached_tokens = []
-            self._cached_text = text
         except Exception:
-            # Other errors - clear cache
-            self._cached_tokens = []
-            self._cached_text = text
+            # A broken file must still show its delimiters.
+            self._cached_tokens = self._lexical_bracket_tokens(text)
         else:
-            self._cached_text = text
+            self._cached_tokens = self._extract_tokens(tree)
+        self._cached_text = text
 
     def highlightBlock(self, text: str):
-        """Highlight one line using tokens from the last valid SCs parse."""
+        """Highlight one line using cached parse tokens or lexical delimiters."""
         if not text:
             self.setCurrentBlockState(self.previousBlockState())
             return
@@ -247,15 +267,6 @@ class SCSHighlighter(QSyntaxHighlighter):
                     self.setFormat(start, length, fmt)
 
         self._highlight_comments_and_strings(text)
-
-        # Highlight errors (underline)
-        for err_start, err_end in self._error_positions:
-            if err_end <= block_start or err_start >= block_end:
-                continue
-            start = max(0, err_start - block_start)
-            length = min(err_end, block_end) - max(err_start, block_start)
-            if length > 0:
-                self.setFormat(start, length, self._error_format)
 
     def _highlight_lexical_tokens(self, text: str) -> None:
         for match in self.IDENTIFIER_PATTERN.finditer(text):
@@ -336,15 +347,26 @@ class SCSHighlighter(QSyntaxHighlighter):
         self.rehighlight()
 
     def apply_parse_result(self, tree=None) -> None:
-        """Обновление кэша токенов и снятие пометок ошибок одним
-        переподсвечиванием документа."""
+        """Update the token cache after a successful parse."""
         full_text = self.document().toPlainText()
-        self._error_positions = []
         if not full_text:
+            self._cached_tokens = []
+            self._cached_text = full_text
             return
         if tree is not None:
             self._cached_tokens = self._extract_tokens(tree)
             self._cached_text = full_text
         else:
             self._update_token_cache(full_text)
+        self.rehighlight()
+
+    def apply_parse_error(self) -> None:
+        """Show lexical bracket colours for a document that failed to parse.
+
+        The editor already knows the text and the error range, so this method
+        avoids parsing the same broken text a second time.
+        """
+        full_text = self.document().toPlainText()
+        self._cached_text = full_text
+        self._cached_tokens = self._lexical_bracket_tokens(full_text)
         self.rehighlight()

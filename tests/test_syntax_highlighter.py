@@ -59,6 +59,18 @@ class SCSSyntaxHighlighterTests(unittest.TestCase):
         self.assertEqual(self._color_at(0, 6), "#ff0080")
         self.assertEqual(self._color_at(0, 9), "#ce9178")
 
+    def test_keeps_bracket_colors_when_document_does_not_parse(self):
+        self.document.setPlainText("(a -> b")
+        self.highlighter.rehighlight()
+
+        self.assertEqual(self._color_at(0, 0), "#cca700")
+
+    def test_keeps_scs_delimiter_colors_when_document_does_not_parse(self):
+        self.document.setPlainText("(*a -> b")
+        self.highlighter.rehighlight()
+
+        self.assertEqual(self._color_at(0, 0), "#4ec9b0")
+
 
 if __name__ == "__main__":
     unittest.main()

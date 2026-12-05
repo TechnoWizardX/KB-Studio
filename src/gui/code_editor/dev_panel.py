@@ -1,4 +1,5 @@
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -42,7 +43,17 @@ class ProblemsWidget(QTextEdit):
     def __init__(self):
         super().__init__()
         self.setReadOnly(True)
+        self.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        fixed_font = QFontDatabase.systemFont(
+            QFontDatabase.SystemFont.FixedFont
+        )
+        if not fixed_font.family():
+            fixed_font = QFont("DejaVu Sans Mono")
+        self.setFont(fixed_font)
+        self.document().setDefaultFont(fixed_font)
         self.show_diagnostics(None)
 
     def show_diagnostics(self, error: str | None) -> None:
-        self.setText(error if error else "No syntax issues.")
+        # setPlainText keeps '<', '>' and '&' from expected-terminal labels
+        # from being interpreted as rich text.
+        self.setPlainText(error if error else "No syntax issues.")

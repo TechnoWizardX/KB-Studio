@@ -81,6 +81,39 @@ class CodeEditorBracketCompletionTests(unittest.TestCase):
 
         self.assertEqual(self.editor.toPlainText(), "")
 
+    def test_missing_sentence_end_reports_end_of_input_and_marks_last_token(self):
+        self.editor.setPlainText("a -> b")
+        self.editor.parse_timer.stop()
+        self.editor.parse_syntax()
+
+        self.assertIn("Unexpected end of input", self.editor.syntax_error)
+        self.assertNotIn("unexpected token ''", self.editor.syntax_error)
+        self.assertEqual(self.editor.error_ranges, [(5, 6)])
+        self.assertEqual(self.editor.error_lines, {0})
+
+    def test_error_message_uses_readable_terminals_and_shows_context(self):
+        self.editor.setPlainText("a -> b")
+        self.editor.parse_timer.stop()
+        self.editor.parse_syntax()
+
+        self.assertIn("expected", self.editor.syntax_error)
+        self.assertIn("';;'", self.editor.syntax_error)
+        self.assertNotIn("END_SENTENCE", self.editor.syntax_error)
+        self.assertIn("1 | a -> b", self.editor.syntax_error)
+        self.assertIn("^", self.editor.syntax_error)
+
+    def test_error_marker_is_cleared_as_soon_as_text_changes(self):
+        self.editor.setPlainText("a -> b")
+        self.editor.parse_timer.stop()
+        self.editor.parse_syntax()
+        self.assertTrue(self.editor.error_ranges)
+
+        self.editor.insertPlainText(";")
+        self.editor.parse_timer.stop()
+
+        self.assertEqual(self.editor.error_ranges, [])
+        self.assertEqual(self.editor.error_lines, set())
+
     def test_parse_syntax_does_not_rearm_its_own_debounce_timer(self):
         """One parse is scheduled per text change: highlight work fires
         textChanged, and re-arming on those events made the editor re-parse

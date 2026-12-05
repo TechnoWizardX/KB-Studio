@@ -1,5 +1,26 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Improved SCs syntax-error reporting. Errors now underline the whole
+  offending token (or the last token for an unexpected end of input), use
+  readable terminal names instead of grammar token names, and include the
+  source line with a caret in the message.
+- Syntax error markers are drawn as editor extra selections, so they no
+  longer replace syntax highlighting and disappear as soon as the text is
+  edited.
+- The Problems panel uses a monospaced font, keeping the caret in the error
+  context aligned with the code above it.
+
+### Fixed
+
+- Brackets and SCs delimiters keep their syntax colours while a document has
+  a syntax error.
+- A missing sentence end is reported as `Unexpected end of input` instead of
+  `unexpected token ''`.
+
 ## [1.6] - 2026-12-04
 
 ### Added
