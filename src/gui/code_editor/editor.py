@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from src.core.signals import signals
 from src.lark_syntax.parser import SCSParser
+from src.gui.code_editor.diagnostics import Diagnostic
 from src.gui.syntax_highlighter import SCSHighlighter
 from src.utils.config_manager import ConfigManager
 from src.utils.security import get_project_root, safe_path
@@ -48,6 +49,7 @@ class _ErrorInfo(NamedTuple):
     end: int | None
     line: int | None
     column: int | None
+    code: str = "syntax"
 
 
 TERMINAL_LABELS = {
@@ -82,6 +84,7 @@ TERMINAL_LABELS = {
 
 class CodeEditor(QPlainTextEdit):
     syntax_status_changed = Signal(object)
+    diagnostics_changed = Signal(object)
     cursor_moved = Signal(int, int)
     saved_as = Signal(str)
 
@@ -97,6 +100,7 @@ class CodeEditor(QPlainTextEdit):
         self.abs_path = Path(path).resolve() if path else None
         self.deleted_on_disk = False
         self.syntax_error: str | None = None
+        self.diagnostics: list[Diagnostic] = []
         self.error_ranges: list[tuple[int, int]] = []
         self.error_lines: set[int] = set()
         self._error_summary: str | None = None
@@ -524,8 +528,13 @@ class CodeEditor(QPlainTextEdit):
         self.error_lines = set()
         self._error_summary = None
         self._set_syntax_error(None)
+        self._set_diagnostics([])
         self.line_number_area.update()
         self._refresh_extra_selections()
+
+    def _set_diagnostics(self, diagnostics: list[Diagnostic]) -> None:
+        self.diagnostics = list(diagnostics)
+        self.diagnostics_changed.emit(self.diagnostics)
 
     def _clear_stale_error_visuals(self) -> None:
         """Hide markers whose offsets no longer match the edited text.
@@ -549,16 +558,19 @@ class CodeEditor(QPlainTextEdit):
         line = getattr(error, "line", None)
         column = getattr(error, "column", None)
         pos = getattr(error, "pos_in_stream", None)
+        code = "syntax"
 
         if isinstance(error, UnexpectedToken):
             if token_type == "$END":
                 summary = "Unexpected end of input"
+                code = "unexpected-eof"
                 start, end = self._end_of_input_range(text)
                 if end is not None:
                     line, column = self._line_column_for_offset(text, end)
             else:
                 value = getattr(token, "value", "")
                 summary = f"Unexpected token {self._shorten_repr(value)}"
+                code = "unexpected-token"
                 start = getattr(token, "start_pos", None)
                 end = getattr(token, "end_pos", None)
                 if start is None:
@@ -569,11 +581,13 @@ class CodeEditor(QPlainTextEdit):
         elif isinstance(error, UnexpectedCharacters):
             char = getattr(error, "char", "?")
             summary = f"Invalid character {self._shorten_repr(char)}"
+            code = "invalid-character"
             start = pos
             end = None if start is None else start + max(1, len(str(char)))
             start, end = self._clamp_range(text, start, end)
         elif isinstance(error, UnexpectedEOF):
             summary = "Unexpected end of input"
+            code = "unexpected-eof"
             start, end = self._end_of_input_range(text)
             if end is not None:
                 line, column = self._line_column_for_offset(text, end)
@@ -589,7 +603,9 @@ class CodeEditor(QPlainTextEdit):
             line = max(1, int(line))
         if column is not None:
             column = max(1, int(column))
-        return _ErrorInfo(summary, expected, start, end, line, column)
+        return _ErrorInfo(
+            summary, expected, start, end, line, column, code
+        )
 
     def _apply_error_info(self, info: _ErrorInfo, text: str) -> None:
         self._error_summary = self._format_summary(info)
@@ -602,9 +618,46 @@ class CodeEditor(QPlainTextEdit):
         else:
             self.error_ranges = []
             self.error_lines = set()
+        self._set_diagnostics([self._make_diagnostic(info, text)])
         self.highlighter.apply_parse_error()
         self.line_number_area.update()
         self._refresh_extra_selections()
+
+    def _make_diagnostic(self, info: _ErrorInfo, text: str) -> Diagnostic:
+        line = info.line or 1
+        column = info.column or 1
+        end_line = end_column = None
+        if info.end is not None:
+            end_line, end_column = self._line_column_for_offset(text, info.end)
+        return Diagnostic(
+            line=line,
+            column=column,
+            message=info.summary + self._format_expected(info.expected),
+            code=info.code,
+            end_line=end_line,
+            end_column=end_column,
+            context=self._format_context(text, info.line, info.column) or None,
+        )
+
+    def go_to_diagnostic(self, diagnostic: Diagnostic) -> None:
+        """Move the cursor to a diagnostic and reveal its line."""
+        if not isinstance(diagnostic, Diagnostic):
+            return
+        block = self.document().findBlockByNumber(
+            max(0, diagnostic.line - 1)
+        )
+        if not block.isValid():
+            return
+        cursor = QTextCursor(block)
+        column = max(0, diagnostic.column - 1)
+        cursor.movePosition(
+            QTextCursor.MoveOperation.Right,
+            QTextCursor.MoveMode.MoveAnchor,
+            min(column, block.length() - 1),
+        )
+        self.setTextCursor(cursor)
+        self.centerCursor()
+        self.setFocus()
 
     def _format_summary(self, info: _ErrorInfo) -> str:
         location = ""

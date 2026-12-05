@@ -96,6 +96,9 @@ class MainWindow(QMainWindow):
         self.editor_workspace.problems_changed.connect(
             self.status_bar.set_problems
         )
+        self.status_bar.problems_clicked.connect(
+            self.editor_workspace.show_problems
+        )
         self.editor_workspace.zoom_changed.connect(self.status_bar.set_zoom)
         signals.status_message.connect(self.status_bar.flash)
         self.editor_workspace.refresh_status()

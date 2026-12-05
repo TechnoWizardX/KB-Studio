@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from src.gui.code_editor import Diagnostic
 from src.gui.code_editor.editor import CodeEditor
 
 
@@ -113,6 +114,50 @@ class CodeEditorBracketCompletionTests(unittest.TestCase):
 
         self.assertEqual(self.editor.error_ranges, [])
         self.assertEqual(self.editor.error_lines, set())
+
+    def test_parse_error_publishes_a_structured_diagnostic(self):
+        received = []
+        self.editor.diagnostics_changed.connect(received.append)
+        self.editor.setPlainText("a -> b")
+        self.editor.parse_timer.stop()
+        self.editor.parse_syntax()
+
+        diagnostics = received[-1]
+        self.assertEqual(len(diagnostics), 1)
+        diagnostic = diagnostics[0]
+        self.assertEqual((diagnostic.line, diagnostic.column), (1, 7))
+        self.assertEqual(diagnostic.severity, "error")
+        self.assertEqual(diagnostic.code, "unexpected-eof")
+        self.assertIn("Unexpected end of input", diagnostic.message)
+        self.assertIn("1 | a -> b", diagnostic.context)
+        self.assertEqual(diagnostic.end_line, 1)
+
+    def test_valid_text_clears_the_diagnostic_list(self):
+        received = []
+        self.editor.diagnostics_changed.connect(received.append)
+        self.editor.setPlainText("a -> b")
+        self.editor.parse_timer.stop()
+        self.editor.parse_syntax()
+        self.assertTrue(received[-1])
+
+        self.editor.setPlainText("a -> b;;")
+        self.editor.parse_timer.stop()
+        self.editor.parse_syntax()
+
+        self.assertEqual(received[-1], [])
+        self.assertEqual(self.editor.diagnostics, [])
+
+    def test_go_to_diagnostic_moves_the_cursor_to_its_location(self):
+        self.editor.setPlainText("first\nsecond")
+        self.editor.parse_timer.stop()
+
+        self.editor.go_to_diagnostic(
+            Diagnostic(line=2, column=3, message="problem")
+        )
+
+        cursor = self.editor.textCursor()
+        self.assertEqual(cursor.blockNumber(), 1)
+        self.assertEqual(cursor.positionInBlock(), 2)
 
     def test_parse_syntax_does_not_rearm_its_own_debounce_timer(self):
         """One parse is scheduled per text change: highlight work fires

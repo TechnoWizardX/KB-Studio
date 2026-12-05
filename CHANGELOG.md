@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added a navigable Problems list. Each diagnostic shows its location,
+  includes the source context in a tooltip, and moves the cursor to the
+  reported position when clicked or activated.
+- The status bar now shows the real number of problems and opens the
+  Problems panel when its indicator is clicked.
+- The Problems button displays the current problem count.
+
 ### Changed
 
 - Improved SCs syntax-error reporting. Errors now underline the whole

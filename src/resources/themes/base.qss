@@ -172,6 +172,27 @@ QFrame#toolbarSeparator {
 QPushButton#devPanelBtn {
     border-color: transparent;
 }
+QPushButton#devPanelBtn[hasProblems="true"] {
+    color: {{error}};
+}
+QListWidget#problemsList {
+    background-color: {{editor_bg}};
+    border: 1px solid {{border}};
+    border-radius: 4px;
+    padding: 2px;
+    outline: none;
+}
+QListWidget#problemsList::item {
+    padding: 4px 6px;
+    border-radius: 3px;
+}
+QListWidget#problemsList::item:hover {
+    background-color: {{hover}};
+}
+QListWidget#problemsList::item:selected {
+    background-color: {{selection}};
+    color: {{fg}};
+}
 
 /* ---- Icon Buttons (toolbar, etc.) ------------------------- */
 QPushButton#IconButton {

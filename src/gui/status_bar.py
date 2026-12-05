@@ -5,14 +5,30 @@ The bar only displays state. Document state is pushed by
 arrive through ``signals.status_message``.
 """
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QLabel, QStatusBar
 
 from src.gui.widgets import ElidedLabel
 
 
+class _ClickableLabel(QLabel):
+    """A QLabel that reports left-button clicks."""
+
+    clicked = Signal()
+
+    def mouseReleaseEvent(self, event) -> None:
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self.isVisible()
+        ):
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+
 class AppStatusBar(QStatusBar):
     """Status bar for the whole window: document, cursor, save and zoom."""
+
+    problems_clicked = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -45,7 +61,9 @@ class AppStatusBar(QStatusBar):
         )
         self.addPermanentWidget(self.zoom_label)
 
-        self.problems_label = self._make_label("statusProblems")
+        self.problems_label = _ClickableLabel("")
+        self.problems_label.setObjectName("statusProblems")
+        self.problems_label.clicked.connect(self.problems_clicked)
         self.addPermanentWidget(self.problems_label)
 
         self.save_label = self._make_label("statusSave")
@@ -94,13 +112,43 @@ class AppStatusBar(QStatusBar):
             self.save_label.setProperty("modified", modified)
             self._repolish(self.save_label)
 
-    def set_problems(self, has_problems: bool) -> None:
-        """Show a syntax problem indicator for the active text editor."""
-        self.problems_label.setText("1 problem" if has_problems else "")
-        self.problems_label.setToolTip(
-            "The active file has a syntax problem" if has_problems else ""
-        )
-        self.problems_label.setVisible(has_problems)
+    def set_problems(self, problems) -> None:
+        """Show the number of problems in the active text editor.
+
+        Accepts a list of diagnostics, a count, or a boolean. The boolean
+        form keeps older callers working.
+        """
+        if isinstance(problems, bool):
+            count = 1 if problems else 0
+            diagnostics = []
+        elif isinstance(problems, int):
+            count = max(0, problems)
+            diagnostics = []
+        else:
+            diagnostics = list(problems or [])
+            count = len(diagnostics)
+
+        if count:
+            self.problems_label.setText(
+                f"{count} problem{'s' if count != 1 else ''}"
+            )
+            tooltip = "\n".join(
+                getattr(item, "label", str(item))
+                for item in diagnostics[:5]
+            )
+            if len(diagnostics) > 5:
+                tooltip += f"\n...and {len(diagnostics) - 5} more"
+            self.problems_label.setToolTip(
+                tooltip or "The active file has a syntax problem"
+            )
+            self.problems_label.setCursor(
+                Qt.CursorShape.PointingHandCursor
+            )
+        else:
+            self.problems_label.setText("")
+            self.problems_label.setToolTip("")
+            self.problems_label.unsetCursor()
+        self.problems_label.setVisible(bool(count))
 
     def set_zoom(self, percent: int) -> None:
         """Show the graph zoom level in percent (hidden for text files)."""

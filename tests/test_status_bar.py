@@ -10,6 +10,7 @@ from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QSignalSpy
 from PySide6.QtWidgets import QApplication
 
+from src.gui.code_editor import Diagnostic
 from src.gui.editor_workspace import EditorWorkspace
 from src.gui.status_bar import AppStatusBar
 from src.utils.config_manager import ConfigManager
@@ -77,6 +78,27 @@ class AppStatusBarTests(unittest.TestCase):
         self.assertEqual(self.bar.zoom_label.text(), "125%")
         self.bar.set_zoom(0)
         self.assertEqual(self.bar.zoom_label.text(), "")
+
+    def test_problems_show_the_real_count_and_a_tooltip(self):
+        diagnostics = [
+            Diagnostic(2, 5, "Unexpected token ';'"),
+            Diagnostic(4, 1, "Missing sentence end"),
+        ]
+
+        self.bar.set_problems(diagnostics)
+
+        self.assertEqual(self.bar.problems_label.text(), "2 problems")
+        self.assertFalse(self.bar.problems_label.isHidden())
+        self.assertIn("Line 2, Col 5", self.bar.problems_label.toolTip())
+        self.assertIn("Line 4, Col 1", self.bar.problems_label.toolTip())
+
+    def test_problem_label_click_opens_the_panel(self):
+        spy = QSignalSpy(self.bar.problems_clicked)
+        self.bar.set_problems([Diagnostic(1, 1, "Broken")])
+
+        self.bar.problems_label.clicked.emit()
+
+        self.assertEqual(spy.count(), 1)
 
     def test_flash_uses_the_temporary_message_channel(self):
         self.bar.flash("Saved")
@@ -178,6 +200,20 @@ class EditorWorkspaceStatusTests(unittest.TestCase):
 
         self.assertGreaterEqual(received[-1], 100)
         self.assertGreater(graph.zoom_percent(), 100)
+
+    def test_problem_activation_navigates_the_active_editor(self):
+        editor = self.workspace.apply_file(self.root / "main.scs")
+        editor.setPlainText("a -> b")
+        editor.parse_timer.stop()
+        editor.parse_syntax()
+
+        problems = self.workspace.dev_panel_widget.problems_wgt
+        self.assertEqual(problems.count(), 1)
+        problems.itemClicked.emit(problems.item(0))
+
+        cursor = editor.textCursor()
+        self.assertEqual(cursor.blockNumber(), 0)
+        self.assertEqual(cursor.positionInBlock(), 6)
 
     def test_clearing_the_workspace_resets_the_status(self):
         self.workspace.apply_file(self.root / "main.scs")

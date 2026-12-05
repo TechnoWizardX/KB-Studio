@@ -39,7 +39,7 @@ class EditorWorkspace(QFrame):
     document_changed = Signal(str, str)   # path, kind ("scs"/"gwf"/"")
     cursor_moved = Signal(int, int)       # 1-based line, column
     save_state_changed = Signal(bool)     # active document is modified
-    problems_changed = Signal(bool)       # active text file has a syntax error
+    problems_changed = Signal(object)     # list[Diagnostic] for the active file
     zoom_changed = Signal(int)            # graph zoom in percent, 0 = n/a
 
     def __init__(self, parent: QWidget | None = None):
@@ -92,6 +92,9 @@ class EditorWorkspace(QFrame):
         )
 
         self.dev_panel_widget = DevPanelWidget()
+        self.dev_panel_widget.diagnostic_activated.connect(
+            self._on_diagnostic_activated
+        )
         self.splitter.addWidget(self.dev_panel_widget)
         self.splitter.setSizes([700, self._dev_panel_height])
 
@@ -201,9 +204,9 @@ class EditorWorkspace(QFrame):
         index = self.tabs.addTab(editor, safe_file.name if safe_file else "Untitled")
         if safe_file is not None:
             self.tabs.setTabToolTip(index, str(safe_file))
-        editor.syntax_status_changed.connect(
-            lambda error, current_editor=editor: self._on_code_diagnostics(
-                current_editor, error
+        editor.diagnostics_changed.connect(
+            lambda diagnostics, current_editor=editor: (
+                self._on_code_diagnostics(current_editor, diagnostics)
             )
         )
         editor.document().modificationChanged.connect(
@@ -350,9 +353,9 @@ class EditorWorkspace(QFrame):
         self.kind_changed.emit(self._kind_of(editor))
         self._apply_dev_panel_visibility()
         if isinstance(editor, CodeEditor):
-            self.dev_panel_widget.problems_wgt.show_diagnostics(
-                editor.syntax_error
-            )
+            self.dev_panel_widget.show_diagnostics(editor.diagnostics)
+        else:
+            self.dev_panel_widget.show_diagnostics([])
         if not self._restoring:
             self._persist_open_tabs()
         self._emit_status(editor)
@@ -401,15 +404,15 @@ class EditorWorkspace(QFrame):
                 cursor.blockNumber() + 1, cursor.positionInBlock() + 1
             )
             self.save_state_changed.emit(editor.document().isModified())
-            self.problems_changed.emit(bool(editor.syntax_error))
+            self.problems_changed.emit(list(editor.diagnostics))
             self.zoom_changed.emit(0)
         elif isinstance(editor, GraphEditorWidget):
             self.save_state_changed.emit(editor.is_modified)
-            self.problems_changed.emit(False)
+            self.problems_changed.emit([])
             self.zoom_changed.emit(editor.zoom_percent())
         else:
             self.save_state_changed.emit(False)
-            self.problems_changed.emit(False)
+            self.problems_changed.emit([])
             self.zoom_changed.emit(0)
 
     def _on_cursor_moved(self, line: int, column: int) -> None:
@@ -427,11 +430,16 @@ class EditorWorkspace(QFrame):
         self.zoom_changed.emit(percent)
 
     def _on_code_diagnostics(
-        self, editor: CodeEditor, error: str | None
+        self, editor: CodeEditor, diagnostics
     ) -> None:
         if self.tabs.currentWidget() is editor:
-            self.dev_panel_widget.problems_wgt.show_diagnostics(error)
-            self.problems_changed.emit(bool(error))
+            self.dev_panel_widget.show_diagnostics(diagnostics)
+            self.problems_changed.emit(list(diagnostics))
+
+    def _on_diagnostic_activated(self, diagnostic) -> None:
+        editor = self.tabs.currentWidget()
+        if isinstance(editor, CodeEditor):
+            editor.go_to_diagnostic(diagnostic)
 
     def _update_code_title(self, editor: CodeEditor, modified: bool) -> None:
         index = self.tabs.indexOf(editor)
@@ -521,6 +529,12 @@ class EditorWorkspace(QFrame):
         """Remember the panel preference and apply it to the active tab."""
         self._dev_panel_visible = bool(visible)
         self._apply_dev_panel_visibility()
+
+    def show_problems(self) -> None:
+        """Open the bottom panel on the Problems list for the active file."""
+        ConfigManager.set("show_bottom_bar", True)
+        signals.show_bottom_bar.emit(True)
+        self.dev_panel_widget.show_problems()
 
     def _apply_dev_panel_visibility(self) -> None:
         show = self._dev_panel_visible and isinstance(
