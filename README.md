@@ -21,8 +21,9 @@ in one window.
 
 ## What's new in 1.6
 
-**1.6 is the navigation and workspace release.** Version 1.5 introduced the SCg
-graph editor; 1.6 makes a knowledge base quicker to move around in:
+**1.6 is the navigation, workspace and diagnostics release.** Version 1.5
+introduced the SCg graph editor; 1.6 makes a knowledge base quicker to move
+around in and easier to fix:
 
 - A unified quick-search field in the top bar for project files, text inside
   files, SCg nodes (including node classes), identifiers in the active
@@ -33,7 +34,12 @@ graph editor; 1.6 makes a knowledge base quicker to move around in:
   a tab context menu (Close, Close other, Close all tabs, Copy Path, Add file
   to conversation).
 - A window status bar with the active document, cursor position, save state,
-  syntax problems and graph zoom.
+  the real syntax problem count (click it to open the Problems panel) and
+  graph zoom.
+- Clearer SCs diagnostics: errors underline the whole offending token, use
+  readable terminal names and show the source line with a caret. The Problems
+  panel is now a navigable list with click-to-jump, and brackets keep their
+  syntax colours even while the document has an error.
 - The former toolbar merged into the menu bar, five new themes (Nord, Solarized
   Light, Lavender Graphite, Moccha, Mint Espresso) on a shared stylesheet,
   inline file and folder creation in the project tree, and auto-save for the
@@ -65,8 +71,9 @@ tooltips and UI copy across the window.
   node classes, symbols of the active document and application commands
   (`Ctrl+P`, `Ctrl+Shift+F`, `Ctrl+Shift+P`).
 - A status bar with the active document path, editor kind, cursor position,
-  save state, syntax problems and graph zoom, plus short notifications for
-  created, deleted and saved files.
+  save state, the number of syntax problems (click to open the Problems
+  panel) and graph zoom, plus short notifications for created, deleted and
+  saved files.
 - Collapsible left, right and bottom panels, a menu bar holding all
   application actions, and seven themes that switch live without restarting.
 - Settings for the theme, auto-save and AI chat behaviour.
@@ -75,7 +82,12 @@ tooltips and UI copy across the window.
 ### SCs text editor
 
 - Syntax highlighting and live error reporting based on the OSTIS SCs grammar
-  (Lark), with the error position marked in the text.
+  (Lark). Errors underline the whole offending token, use readable terminal
+  names, list the expected options and include the source line with a caret;
+  syntax colours remain visible while the document is broken.
+- A navigable Problems panel: every diagnostic shows its line and column,
+  includes the source context in a tooltip, and moves the cursor to the error
+  when clicked. The Problems button and status bar show the current count.
 - Sentence validation follows the OSTIS grammar: a sentence must contain a
   connector or an alias declaration, so a bare `concept;;` is marked as an
   error.
@@ -227,8 +239,9 @@ the target OS; sign and notarize macOS builds before distributing them.
 python -m unittest discover tests
 ```
 
-The suite covers the graph editor, the SCs parser and editor, the AI worker,
-history, security and syntax highlighting. The GUI tests need a Qt platform
+The suite covers the graph editor, the SCs parser and editor, structured
+diagnostics and the Problems panel, the AI worker, history, security and syntax
+highlighting. The GUI tests need a Qt platform
 plugin; on a headless Linux machine run them under a virtual display, for
 example `xvfb-run -a python -m unittest discover tests`.
 

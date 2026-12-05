@@ -1,36 +1,6 @@
 # Changelog
 
-## [Unreleased]
-
-### Added
-
-- Added a navigable Problems list. Each diagnostic shows its location,
-  includes the source context in a tooltip, and moves the cursor to the
-  reported position when clicked or activated.
-- The status bar now shows the real number of problems and opens the
-  Problems panel when its indicator is clicked.
-- The Problems button displays the current problem count.
-
-### Changed
-
-- Improved SCs syntax-error reporting. Errors now underline the whole
-  offending token (or the last token for an unexpected end of input), use
-  readable terminal names instead of grammar token names, and include the
-  source line with a caret in the message.
-- Syntax error markers are drawn as editor extra selections, so they no
-  longer replace syntax highlighting and disappear as soon as the text is
-  edited.
-- The Problems panel uses a monospaced font, keeping the caret in the error
-  context aligned with the code above it.
-
-### Fixed
-
-- Brackets and SCs delimiters keep their syntax colours while a document has
-  a syntax error.
-- A missing sentence end is reported as `Unexpected end of input` instead of
-  `unexpected token ''`.
-
-## [1.6] - 2026-12-04
+## [1.6] - 2026-12-05
 
 ### Added
 
@@ -83,6 +53,12 @@
   they cannot run.
 - Added a visible active state for graph tools and a model placeholder instead
   of a blank model selector.
+- Added a navigable Problems list. Each diagnostic shows its location,
+  includes the source context in a tooltip, and moves the cursor to the
+  reported position when clicked or activated.
+- The status bar now shows the real number of problems and opens the
+  Problems panel when its indicator is clicked.
+- The Problems button displays the current problem count.
 
 ### Changed
 
@@ -119,6 +95,13 @@
   (`__version__ = "1.6.0"`), reported through
   `QApplication.applicationVersion()` and the window title, and stamped into
   Windows builds by `KB-Studio.spec`.
+- Improved SCs syntax-error reporting. Errors now underline the whole
+  offending token (or the last token for an unexpected end of input), use
+  readable terminal names instead of grammar token names, and include the
+  source line with a caret in the message.
+- Syntax error markers are drawn as editor extra selections, so they no
+  longer replace syntax highlighting and disappear as soon as the text is
+  edited.
 
 ### Fixed
 
@@ -147,6 +130,10 @@
   as `(a -> b);;` are now rejected, because every SCs sentence needs a
   connector or an alias declaration. The editor marks these lines as syntax
   errors instead of silently accepting them.
+- Fixed brackets and SCs delimiters losing their syntax colours while a
+  document has a syntax error.
+- Fixed a missing sentence end being reported as `unexpected token ''`; it is
+  now reported as `Unexpected end of input`.
 
 ### Build and resources
 
